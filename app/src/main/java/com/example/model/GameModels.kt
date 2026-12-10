@@ -68,6 +68,15 @@ enum class SoundscapeStyle(
     FROST_HARP("Frost Harp", "Crisp winter shimmer & glass harp", StoreProduct.WINTER_LANTERNS_PACK)
 }
 
+enum class AcousticEnsemble(
+    val displayName: String,
+    val subtitle: String
+) {
+    FELT_PIANO("Felt Piano", "Warm studio keys & velvet strings"),
+    WATER_HARP("Water Harp", "Plucked koto strings & sunlit chimes"),
+    SINGING_BOWLS("Singing Bowls", "Resonant temple bowls & stillness")
+}
+
 enum class FlowerStyle(
     val displayName: String,
     val unlockPetalsRequired: Int
@@ -199,9 +208,9 @@ data class LevelDefinition(
 @Immutable
 data class UserSettings(
     val audioMode: AudioMode = AudioMode.MUSIC_AND_EFFECTS,
-    val musicVolume: Float = 0.55f,
+    val musicVolume: Float = 0.68f,
     val sfxVolume: Float = 0.78f,
-    val ambientVolume: Float = 0.65f,
+    val ambientVolume: Float = 0.58f,
     val hapticsEnabled: Boolean = true,
     val reducedMotion: Boolean = false,
     val highContrast: Boolean = false,
@@ -210,7 +219,8 @@ data class UserSettings(
     val flowerStyle: FlowerStyle = FlowerStyle.LOTUS,
     val particleStyle: ParticleStyle = ParticleStyle.FIREFLIES,
     val koiStyle: KoiStyle = KoiStyle.CLASSIC_POND,
-    val soundscapeStyle: SoundscapeStyle = SoundscapeStyle.TRANQUIL_POND
+    val soundscapeStyle: SoundscapeStyle = SoundscapeStyle.TRANQUIL_POND,
+    val acousticEnsemble: AcousticEnsemble = AcousticEnsemble.FELT_PIANO
 )
 
 @Immutable

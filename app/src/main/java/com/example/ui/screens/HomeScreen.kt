@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.engine.PondSimulation
+import com.example.model.AudioMode
 import com.example.ui.canvas.PondCanvas
 import com.example.ui.theme.MutedMistText
 import com.example.ui.theme.PaleCyanGlow
@@ -66,6 +69,7 @@ fun HomeScreen(
     uiState: RippleGardenUiState,
     simulation: PondSimulation,
     frameTickProvider: () -> Long,
+    audioPulseProvider: () -> Float = { 0f },
     onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
     onContinue: () -> Unit,
@@ -76,6 +80,7 @@ fun HomeScreen(
     onOpenStore: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenJournal: () -> Unit,
+    onOpenSoundSanctuary: () -> Unit = {},
     onCycleTheme: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -83,6 +88,7 @@ fun HomeScreen(
         PondCanvas(
             simulation = simulation,
             frameTickProvider = frameTickProvider,
+            audioPulseProvider = audioPulseProvider,
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
@@ -153,29 +159,57 @@ fun HomeScreen(
                     }
                 }
 
-                Surface(
-                    onClick = onCycleTheme,
-                    shape = CircleShape,
-                    color = PondCardSurface,
-                    border = BorderStroke(1.dp, PondCardBorder),
-                    modifier = Modifier.testTag("home_theme_button")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    val isSilent = uiState.settings.audioMode == AudioMode.SILENT
+                    Surface(
+                        onClick = onOpenSoundSanctuary,
+                        shape = CircleShape,
+                        color = PondCardSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSilent) PondCardBorder else PaleCyanGlow.copy(alpha = 0.42f)
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("home_sound_sanctuary_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = "Switch pond atmosphere",
-                            tint = PaleCyanGlow,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = uiState.activeTheme.displayName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SoftMistText
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isSilent) Icons.Rounded.MusicOff else Icons.Rounded.MusicNote,
+                                contentDescription = stringResource(R.string.btn_sound_sanctuary),
+                                tint = if (isSilent) MutedMistText else PaleCyanGlow,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onCycleTheme,
+                        shape = CircleShape,
+                        color = PondCardSurface,
+                        border = BorderStroke(1.dp, PondCardBorder),
+                        modifier = Modifier.testTag("home_theme_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = "Switch pond atmosphere",
+                                tint = PaleCyanGlow,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = uiState.activeTheme.displayName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SoftMistText
+                            )
+                        }
                     }
                 }
             }

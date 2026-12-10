@@ -1,11 +1,16 @@
 package com.example
 
+import com.example.audio.AudioDspPrimitives
+import com.example.audio.InstrumentKind
 import com.example.audio.MusicContext
 import com.example.audio.PondAudioEngine
+import com.example.audio.SilkHallReverb
+import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -18,9 +23,9 @@ class PondAudioEngineTest {
     fun wavetableSineMatchesReferenceSinWithinTolerance() {
         var maxErr = 0.0
         for (i in 0 until 8192) {
-            val phaseTable = (i / 8192.0) * PondAudioEngine.TABLE_SIZE_DOUBLE
+            val phaseTable = (i / 8192.0) * AudioDspPrimitives.TABLE_SIZE_DOUBLE
             val radians = (i / 8192.0) * 2.0 * PI
-            val approx = PondAudioEngine.fastSin(phaseTable).toDouble()
+            val approx = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phaseTable).toDouble()
             val exact = sin(radians)
             val err = abs(approx - exact)
             if (err > maxErr) maxErr = err
@@ -29,87 +34,144 @@ class PondAudioEngineTest {
     }
 
     @Test
-    fun asymptoticSoftClipNeverHardClipsEvenUnderExtremeOverdrive() {
-        val limit = 0.86f
-        val extremeInputs = floatArrayOf(0f, 0.25f, 1f, 3f, 10f, 50f, -50f, -100f)
+    fun transparentLimiterIsStrictlyLinearBelowThresholdAndNeverHardClips() {
+        val threshold = 0.78f
+        val ceiling = 0.93f
+
+        // Must be 100% LINEAR (zero harmonic/IM distortion!) across normal listening range
+        val linearSamples = floatArrayOf(-0.77f, -0.45f, -0.12f, 0f, 0.12f, 0.45f, 0.77f)
+        for (x in linearSamples) {
+            val y = AudioDspPrimitives.transparentLimit(x, threshold, ceiling)
+            assertEquals("Expected exact linearity below threshold for x=$x", x, y, 1e-6f)
+        }
+
+        // Must asymptotically stay bounded at or below ceiling (well below 1.0 full-scale!) even under extreme overdrive
+        val extremeInputs = floatArrayOf(0.85f, 1.5f, 5f, 25f, 100f, -25f, -100f)
         for (x in extremeInputs) {
-            val y = PondAudioEngine.softClip(x, limit)
-            assertTrue("softClip($x)=$y exceeded limit $limit", abs(y) < limit)
+            val y = AudioDspPrimitives.transparentLimit(x, threshold, ceiling)
+            assertTrue("transparentLimit($x)=$y exceeded ceiling $ceiling", abs(y) <= ceiling + 1e-6f)
+            assertTrue("transparentLimit($x)=$y dropped below threshold $threshold", abs(y) > threshold)
         }
     }
 
     @Test
-    fun voiceStormMidPlaybackProducesZeroClicksAndZeroHardClipping() {
-        val engine = PondAudioEngine()
-        val renderer = engine.createRendererForTest()
-        val settings = UserSettings(
-            audioMode = AudioMode.MUSIC_AND_EFFECTS,
-            musicVolume = 0.9f,
-            sfxVolume = 0.95f,
-            ambientVolume = 0.8f,
-            soundscapeStyle = SoundscapeStyle.SPRING_RAIN
-        )
-        val ctx = MusicContext(
-            theme = PondTheme.TWILIGHT,
-            bloomProgress = 0.75f,
-            pondActivity = 0.85f,
-            harmonicTension = 0.4f,
-            isCelebration = false,
-            isSubdued = false
-        )
+    fun silkHallReverbRemainsStrictlyBoundedAndDecaysSmoothly() {
+        val reverb = SilkHallReverb(sampleRate = 48000)
+        var maxWet = 0f
 
-        val pcm = ShortArray(1024 * 2)
+        // Feed a 20ms burst then observe 2.5 seconds of decay
+        for (i in 0 until 48000 * 2) {
+            val input = if (i < 960) sin(2.0 * PI * 440.0 * i / 48000.0).toFloat() * 0.4f else 0f
+            reverb.process(input, -input * 0.8f, decayGain = 0.65f)
+            val peak = maxOf(abs(reverb.wetL), abs(reverb.wetR))
+            assertTrue("Reverb produced NaN/Inf at sample $i", !peak.isNaN() && !peak.isInfinite())
+            if (peak > maxWet) maxWet = peak
+        }
+
+        assertTrue("Reverb should produce audible diffused tail, maxWet=$maxWet", maxWet > 0.02f)
+        assertTrue("Reverb should never blow up, maxWet=$maxWet", maxWet < 1.2f)
+        val tailEnd = maxOf(abs(reverb.wetL), abs(reverb.wetR))
+        assertTrue("Reverb tail should smoothly decay toward silence, tailEnd=$tailEnd", tailEnd < 0.08f)
+    }
+
+    @Test
+    fun voiceStormAndThemeTransitionsProduceZeroClicksZeroClippingAndCleanStereo() {
+        val engine = PondAudioEngine(context = null, overrideSampleRate = 48000)
+        val renderer = engine.createRendererForTest()
+        val frames = renderer.frameCount
+        val pcm = ShortArray(frames * 2)
+
         var prevL = 0
         var prevR = 0
         var maxAbsSample = 0
         var maxDelta = 0
+        var sumL = 0L
+        var sumR = 0L
+        var stereoDiffAccum = 0L
+        var totalSamples = 0L
 
-        // Warm up steady music playback for 20 chunks (~464 ms)
-        repeat(20) {
-            renderer.renderChunk(pcm, settings, ctx, shouldSilence = false)
-            prevL = pcm[pcm.size - 2].toInt()
-            prevR = pcm[pcm.size - 1].toInt()
-        }
+        val baseSettings = UserSettings(
+            audioMode = AudioMode.MUSIC_AND_EFFECTS,
+            musicVolume = 0.85f,
+            sfxVolume = 0.90f,
+            ambientVolume = 0.75f,
+            soundscapeStyle = SoundscapeStyle.SPRING_RAIN,
+            acousticEnsemble = AcousticEnsemble.FELT_PIANO
+        )
 
-        // Inject a heavy burst of 36 overlapping voices mid-stream (exceeding pool size 32!)
-        val kinds = PondAudioEngine.VoiceKind.entries
-        for (i in 0 until 36) {
-            renderer.activateVoice(
-                kind = kinds[i % kinds.size],
-                baseFreq = 260f + (i % 9) * 85f,
-                endFreq = 340f + (i % 9) * 105f,
-                duration = 0.8f + (i % 5) * 0.3f,
-                gain = 0.22f,
-                pan = ((i % 7) - 3) * 0.2f,
-                delay = (i % 4) * 0.005f,
-                isMusicLayer = i % 3 == 0
-            )
-        }
-
-        // Render 40 chunks (~928 ms) through the overlapping voice storm
-        repeat(40) {
-            renderer.renderChunk(pcm, settings, ctx, shouldSilence = false)
-            for (f in 0 until 1024) {
+        fun verifyChunk(settings: UserSettings, ctx: MusicContext, silence: Boolean = false) {
+            renderer.renderChunk(pcm, settings, ctx, shouldSilence = silence)
+            for (f in 0 until frames) {
                 val curL = pcm[f * 2].toInt()
                 val curR = pcm[f * 2 + 1].toInt()
                 val absPeak = maxOf(abs(curL), abs(curR))
                 if (absPeak > maxAbsSample) maxAbsSample = absPeak
 
-                val deltaL = abs(curL - prevL)
-                val deltaR = abs(curR - prevR)
-                val step = maxOf(deltaL, deltaR)
+                val step = maxOf(abs(curL - prevL), abs(curR - prevR))
                 if (step > maxDelta) maxDelta = step
+
+                sumL += curL
+                sumR += curR
+                stereoDiffAccum += abs(curL - curR)
+                totalSamples++
 
                 prevL = curL
                 prevR = curR
             }
         }
 
-        // Verify audio actually produced rich non-silent signal
-        assertTrue("Expected audible output, peak=$maxAbsSample", maxAbsSample > 1200)
-        // Strictly below 16-bit full-scale clip (0.86 * 32767 = 28179)
-        assertTrue("Hard clipping detected! maxAbsSample=$maxAbsSample", maxAbsSample < 28500)
-        // Smooth continuous waveform without step clicks/pops
-        assertTrue("Step click/pop detected! maxDelta=$maxDelta", maxDelta < 5500)
+        val twilightCtx = MusicContext(
+            theme = PondTheme.TWILIGHT,
+            bloomProgress = 0.65f,
+            pondActivity = 0.75f,
+            harmonicTension = 0.40f
+        )
+
+        // 1. Warm up steady acoustic music across 25 chunks (~1.06 seconds)
+        repeat(25) { verifyChunk(baseSettings, twilightCtx) }
+
+        // 2. Inject heavy 42-voice overlapping acoustic storm (exceeding 36-slot pool!)
+        val kinds = InstrumentKind.entries
+        for (i in 0 until 42) {
+            renderer.activateVoice(
+                kind = kinds[i % kinds.size],
+                freqHz = 220f + (i % 8) * 75f,
+                durationSec = 0.7f + (i % 4) * 0.45f,
+                gain = 0.18f,
+                pan = ((i % 7) - 3) * 0.22f,
+                delaySec = (i % 5) * 0.004f,
+                isMusicLayer = i % 3 == 0
+            )
+        }
+        repeat(35) { verifyChunk(baseSettings, twilightCtx) }
+
+        // 3. Switch themes, ensembles, and soundscapes mid-stream (must crossfade with ZERO clicks!)
+        val morningCtx = twilightCtx.copy(theme = PondTheme.MORNING, isCelebration = true)
+        val harpSettings = baseSettings.copy(
+            acousticEnsemble = AcousticEnsemble.WATER_HARP,
+            soundscapeStyle = SoundscapeStyle.BAMBOO_CHIMES
+        )
+        repeat(25) { verifyChunk(harpSettings, morningCtx) }
+
+        val moonlitCtx = twilightCtx.copy(theme = PondTheme.MOONLIT, isCelebration = false)
+        val bowlSettings = baseSettings.copy(
+            acousticEnsemble = AcousticEnsemble.SINGING_BOWLS,
+            soundscapeStyle = SoundscapeStyle.FROST_HARP
+        )
+        repeat(25) { verifyChunk(bowlSettings, moonlitCtx) }
+
+        // 4. Smooth pause-silence fade and smooth resume fade-in
+        repeat(10) { verifyChunk(bowlSettings, moonlitCtx, silence = true) }
+        repeat(15) { verifyChunk(bowlSettings, moonlitCtx, silence = false) }
+
+        val meanL = abs(sumL.toDouble() / totalSamples)
+        val meanR = abs(sumR.toDouble() / totalSamples)
+        val avgStereoDiff = stereoDiffAccum.toDouble() / totalSamples
+
+        assertTrue("Expected rich audible output, peak=$maxAbsSample", maxAbsSample > 1500)
+        assertTrue("Hard clipping detected! maxAbsSample=$maxAbsSample", maxAbsSample < 30600)
+        assertTrue("Step click/pop detected! maxDelta=$maxDelta", maxDelta < 4800)
+        assertTrue("DC offset drift detected! meanL=$meanL meanR=$meanR", meanL < 140.0 && meanR < 140.0)
+        assertTrue("Expected wide stereo soundstage, avgStereoDiff=$avgStereoDiff", avgStereoDiff > 40.0)
     }
 }

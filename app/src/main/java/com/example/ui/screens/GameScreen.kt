@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
@@ -78,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.engine.PondSimulation
+import com.example.model.AudioMode
 import com.example.model.FreePondTool
 import com.example.model.GameMode
 import com.example.ui.canvas.PondCanvas
@@ -96,6 +99,7 @@ fun GameScreen(
     uiState: RippleGardenUiState,
     simulation: PondSimulation,
     frameTickProvider: () -> Long,
+    audioPulseProvider: () -> Float = { 0f },
     onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
     onTouchContact: (Float, Float) -> Unit = { _, _ -> },
@@ -105,6 +109,7 @@ fun GameScreen(
     onReset: () -> Unit,
     onHint: () -> Unit,
     onTogglePause: () -> Unit,
+    onOpenSoundSanctuary: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onNextLevel: () -> Unit,
     onSelectFreePondTool: (FreePondTool) -> Unit,
@@ -129,6 +134,7 @@ fun GameScreen(
         PondCanvas(
             simulation = simulation,
             frameTickProvider = frameTickProvider,
+            audioPulseProvider = audioPulseProvider,
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
@@ -239,13 +245,25 @@ fun GameScreen(
                     }
                 }
 
-                // Right quiet pause/settings button
-                HudCircleButton(
-                    icon = Icons.Rounded.Pause,
-                    contentDescription = stringResource(R.string.btn_pause),
-                    testTag = "game_pause_button",
-                    onClick = onTogglePause
-                )
+                // Right quiet Sound Sanctuary + Pause controls
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isSilent = uiState.settings.audioMode == AudioMode.SILENT
+                    HudCircleButton(
+                        icon = if (isSilent) Icons.Rounded.MusicOff else Icons.Rounded.MusicNote,
+                        contentDescription = stringResource(R.string.btn_sound_sanctuary),
+                        testTag = "game_sound_sanctuary_button",
+                        onClick = onOpenSoundSanctuary
+                    )
+                    HudCircleButton(
+                        icon = Icons.Rounded.Pause,
+                        contentDescription = stringResource(R.string.btn_pause),
+                        testTag = "game_pause_button",
+                        onClick = onTogglePause
+                    )
+                }
             }
 
             // Secondary quiet action pills for Puzzle & Endless (Undo, Reset, Hint)

@@ -104,6 +104,7 @@ private class CachedBackdropBrushes {
 fun PondCanvas(
     simulation: PondSimulation,
     frameTickProvider: () -> Long,
+    audioPulseProvider: () -> Float = { 0f },
     theme: PondTheme,
     flowerStyle: FlowerStyle,
     particleStyle: ParticleStyle,
@@ -214,6 +215,7 @@ fun PondCanvas(
         // Reading state here invalidates ONLY the Draw phase — zero Compose tree recompositions!
         @Suppress("UNUSED_VARIABLE")
         val tick = frameTickProvider()
+        val audioPulse = if (reducedMotion) 0f else audioPulseProvider().coerceIn(0f, 1f)
 
         val scale = min(size.width / POND_WIDTH, size.height / POND_HEIGHT)
         val offsetX = (size.width - POND_WIDTH * scale) * 0.5f
@@ -224,7 +226,7 @@ fun PondCanvas(
 
         // LAYER 1: Cached deep pond basin & submerged riverbed pebbles
         backdropCache.ensure(theme, palette, size.width, size.height)
-        drawWaterBackdrop(backdropCache, palette, t, reducedMotion)
+        drawWaterBackdrop(backdropCache, palette, t, reducedMotion, audioPulse)
         for (pebble in simulation.bedPebbles) {
             drawSubmergedBedPebble(pebble, palette, scale, ::toScreen)
         }
@@ -236,7 +238,7 @@ fun PondCanvas(
         drawRect(color = palette.waterMid.copy(alpha = 0.22f))
 
         // LAYER 3: Organic shimmering caustic light bands, bloom radiance wash & water currents
-        drawWaterCaustics(palette, t, reducedMotion, scratchPath)
+        drawWaterCaustics(palette, t, reducedMotion, audioPulse, scratchPath)
         if (simulation.bloomFlashIntensity > 0.01f) {
             val flash = simulation.bloomFlashIntensity
             val flashPos = toScreen(simulation.bloomFlashX, simulation.bloomFlashY)
@@ -394,22 +396,24 @@ private fun DrawScope.drawWaterBackdrop(
     cache: CachedBackdropBrushes,
     palette: PondVisualPalette,
     time: Float,
-    reducedMotion: Boolean
+    reducedMotion: Boolean,
+    audioPulse: Float
 ) {
     cache.waterGradient?.let { drawRect(brush = it) }
 
-    // Breathing sunlight/moonlight canopy reflection (cheap soft translucent ellipse instead of full-screen radial shader)
+    // Breathing sunlight/moonlight canopy reflection gently pulsing with the acoustic soundtrack
     val driftX = if (reducedMotion) 0f else sin(time * 0.19f) * size.width * 0.08f
     val driftY = if (reducedMotion) 0f else cos(time * 0.14f) * size.height * 0.04f
     val glowCenter = Offset(size.width * 0.72f + driftX, size.height * 0.16f + driftY)
-    val glowR = size.maxDimension * 0.46f
+    val glowR = size.maxDimension * (0.46f + audioPulse * 0.045f)
+    val glowBoost = 1f + audioPulse * 0.24f
     drawCircle(
-        color = palette.atmosphericGlow.copy(alpha = palette.atmosphericGlow.alpha * 0.42f),
+        color = palette.atmosphericGlow.copy(alpha = (palette.atmosphericGlow.alpha * 0.42f * glowBoost).coerceAtMost(0.65f)),
         radius = glowR,
         center = glowCenter
     )
     drawCircle(
-        color = palette.atmosphericGlow.copy(alpha = palette.atmosphericGlow.alpha * 0.55f),
+        color = palette.atmosphericGlow.copy(alpha = (palette.atmosphericGlow.alpha * 0.55f * glowBoost).coerceAtMost(0.75f)),
         radius = glowR * 0.52f,
         center = glowCenter
     )
@@ -593,9 +597,11 @@ private fun DrawScope.drawWaterCaustics(
     palette: PondVisualPalette,
     time: Float,
     reducedMotion: Boolean,
+    audioPulse: Float,
     path: Path
 ) {
     val speed = if (reducedMotion) 0.05f else 0.24f
+    val pulseAlphaBoost = audioPulse * 0.042f
     for (band in 0 until 3) {
         val phase = time * speed + band * 1.85f
         val baseY = size.height * (0.18f + band * 0.30f)
@@ -610,12 +616,12 @@ private fun DrawScope.drawWaterCaustics(
         }
         drawPath(
             path = path,
-            color = palette.causticHighlight.copy(alpha = 0.085f),
+            color = palette.causticHighlight.copy(alpha = 0.085f + pulseAlphaBoost),
             style = Stroke(width = 24f + (band % 2) * 10f, cap = StrokeCap.Round)
         )
         drawPath(
             path = path,
-            color = palette.causticHighlight.copy(alpha = 0.065f),
+            color = palette.causticHighlight.copy(alpha = 0.065f + pulseAlphaBoost * 0.7f),
             style = Stroke(width = 4.5f, cap = StrokeCap.Round)
         )
     }

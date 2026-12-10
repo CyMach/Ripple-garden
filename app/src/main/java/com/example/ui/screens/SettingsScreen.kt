@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -54,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
 import com.example.model.FlowerStyle
 import com.example.model.KoiStyle
@@ -76,6 +78,8 @@ fun SettingsScreen(
     uiState: RippleGardenUiState,
     onBack: () -> Unit,
     onAudioModeChange: (AudioMode) -> Unit,
+    onAcousticEnsembleChange: (AcousticEnsemble) -> Unit = {},
+    onPreviewHarmony: () -> Unit = {},
     onMusicVolumeChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
     onAmbientVolumeChange: (Float) -> Unit,
@@ -192,6 +196,27 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.settings_acoustic_ensemble),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AcousticEnsemble.entries.forEach { ensemble ->
+                                AudioModeChip(
+                                    label = ensemble.displayName,
+                                    selected = settings.acousticEnsemble == ensemble,
+                                    testTag = "settings_ensemble_${ensemble.name.lowercase()}",
+                                    onClick = { onAcousticEnsembleChange(ensemble) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
                         VolumeRow(
                             label = stringResource(R.string.settings_music_volume),
                             value = settings.musicVolume,
@@ -213,6 +238,33 @@ fun SettingsScreen(
                             onValueChange = onAmbientVolumeChange,
                             onValueChangeFinished = onVolumeCommit
                         )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onPreviewHarmony,
+                            enabled = settings.audioMode != AudioMode.SILENT,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                WarmGoldAccent.copy(alpha = if (settings.audioMode == AudioMode.SILENT) 0.22f else 0.50f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_preview_harmony_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = if (settings.audioMode == AudioMode.SILENT) MutedMistText.copy(alpha = 0.45f) else WarmGoldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.btn_preview_harmony),
+                                color = if (settings.audioMode == AudioMode.SILENT) MutedMistText.copy(alpha = 0.45f) else WarmGoldAccent
+                            )
+                        }
                     }
                 }
 

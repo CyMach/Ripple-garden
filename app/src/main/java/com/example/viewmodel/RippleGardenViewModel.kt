@@ -15,6 +15,7 @@ import com.example.data.EndlessGenerator
 import com.example.data.GameRepository
 import com.example.data.LevelCatalog
 import com.example.engine.PondSimulation
+import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
 import com.example.model.BillingUiState
 import com.example.model.Entitlements
@@ -78,6 +79,9 @@ data class RippleGardenUiState(
     val softRainEnabled: Boolean = false,
     val harmonicBannerText: String? = null,
     val showJournalSheet: Boolean = false,
+    val showSoundSanctuary: Boolean = false,
+    val currentChordName: String = "D min9",
+    val currentKeyLabel: String = "D Dorian • Dusk",
     val onboardingStep: Int = 0,
     val showHintBanner: Boolean = false,
     val completion: CompletionResult? = null,
@@ -92,7 +96,9 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     private val repository = GameRepository(application.applicationContext)
     val simulation = PondSimulation()
-    private val audioEngine = PondAudioEngine()
+    private val audioEngine = PondAudioEngine(application.applicationContext)
+    val currentAudioPulse: Float
+        get() = audioEngine.currentAudioPulse
     private val haptics = HapticFeedbackHelper(application.applicationContext)
     private val billingManager = PlayBillingManager(
         context = application.applicationContext,
@@ -221,7 +227,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     private fun syncMusicContext() {
         val state = _uiState.value
-        val isSubdued = state.screen != AppScreen.GAME || state.isPaused
+        val isSubdued = !state.showSoundSanctuary && (state.screen != AppScreen.GAME || state.isPaused)
         audioEngine.updateMusicContext(
             MusicContext(
                 theme = state.activeTheme,
@@ -232,6 +238,13 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 isSubdued = isSubdued
             )
         )
+        val liveChord = audioEngine.currentChordName
+        val liveKey = audioEngine.currentKeyLabel
+        if (state.currentChordName != liveChord || state.currentKeyLabel != liveKey) {
+            _uiState.update {
+                it.copy(currentChordName = liveChord, currentKeyLabel = liveKey)
+            }
+        }
     }
 
     private fun handleSimulationEvents(events: List<SimulationEvent>) {
@@ -425,12 +438,35 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun openJournal() {
         audioEngine.playUiTap()
-        _uiState.update { it.copy(showJournalSheet = true) }
+        _uiState.update { it.copy(showJournalSheet = true, showSoundSanctuary = false) }
     }
 
     fun closeJournal() {
         audioEngine.playUiTap()
         _uiState.update { it.copy(showJournalSheet = false) }
+    }
+
+    fun openSoundSanctuary() {
+        audioEngine.playUiTap()
+        _uiState.update {
+            it.copy(
+                showSoundSanctuary = true,
+                showJournalSheet = false,
+                currentChordName = audioEngine.currentChordName,
+                currentKeyLabel = audioEngine.currentKeyLabel
+            )
+        }
+        syncMusicContext()
+    }
+
+    fun closeSoundSanctuary() {
+        audioEngine.playUiTap()
+        _uiState.update { it.copy(showSoundSanctuary = false) }
+        syncMusicContext()
+    }
+
+    fun previewHarmonyChord() {
+        audioEngine.playEnsemblePreview()
     }
 
     fun openSettings(fromScreen: AppScreen) {
@@ -965,8 +1001,18 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             openStore(AppScreen.SETTINGS)
             return
         }
-        audioEngine.playUiTap()
+        val updated = _uiState.value.settings.copy(soundscapeStyle = style)
+        audioEngine.updateSettings(updated)
+        audioEngine.playEnsemblePreview(updated.acousticEnsemble)
         viewModelScope.launch { repository.updateSettings { it.copy(soundscapeStyle = style) } }
+    }
+
+    fun setAcousticEnsemble(ensemble: AcousticEnsemble) {
+        val updated = _uiState.value.settings.copy(acousticEnsemble = ensemble)
+        audioEngine.updateSettings(updated)
+        audioEngine.playEnsemblePreview(ensemble)
+        _uiState.update { it.copy(settings = updated) }
+        viewModelScope.launch { repository.updateSettings { it.copy(acousticEnsemble = ensemble) } }
     }
 
     fun resetProgress() {

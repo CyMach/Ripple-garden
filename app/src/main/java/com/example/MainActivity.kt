@@ -35,6 +35,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LevelSelectScreen
 import com.example.ui.screens.SanctuaryStoreScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SoundSanctuaryOverlay
 import com.example.ui.theme.RippleGardenTheme
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.RippleGardenViewModel
@@ -71,9 +72,12 @@ fun RippleGardenApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalContext.current.findActivity()
 
-    // Lambda passed into PondCanvas DrawScope — never triggers Compose recomposition at 60fps
+    // Lambdas passed into PondCanvas DrawScope — never trigger Compose recomposition at 60fps
     val frameTickProvider = remember(viewModel) {
         { viewModel.frameTickState.longValue }
+    }
+    val audioPulseProvider = remember(viewModel) {
+        { viewModel.currentAudioPulse }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -121,6 +125,7 @@ fun RippleGardenApp(
                     uiState = uiState,
                     simulation = viewModel.simulation,
                     frameTickProvider = frameTickProvider,
+                    audioPulseProvider = audioPulseProvider,
                     onPondTap = viewModel::onPondTapped,
                     onPondSkim = viewModel::onPondSkimmed,
                     onContinue = viewModel::continueJourney,
@@ -131,6 +136,7 @@ fun RippleGardenApp(
                     onOpenStore = { viewModel.openStore(AppScreen.HOME) },
                     onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
                     onOpenJournal = viewModel::openJournal,
+                    onOpenSoundSanctuary = viewModel::openSoundSanctuary,
                     onCycleTheme = viewModel::cycleHomeTheme
                 )
 
@@ -146,6 +152,7 @@ fun RippleGardenApp(
                     uiState = uiState,
                     simulation = viewModel.simulation,
                     frameTickProvider = frameTickProvider,
+                    audioPulseProvider = audioPulseProvider,
                     onPondTap = viewModel::onPondTapped,
                     onPondSkim = viewModel::onPondSkimmed,
                     onTouchContact = viewModel::onPondTouchContact,
@@ -155,6 +162,7 @@ fun RippleGardenApp(
                     onReset = viewModel::resetCurrentPond,
                     onHint = viewModel::requestHint,
                     onTogglePause = viewModel::togglePause,
+                    onOpenSoundSanctuary = viewModel::openSoundSanctuary,
                     onOpenSettings = { viewModel.openSettings(AppScreen.GAME) },
                     onNextLevel = viewModel::nextLevelOrStage,
                     onSelectFreePondTool = viewModel::selectFreePondTool,
@@ -166,6 +174,8 @@ fun RippleGardenApp(
                     uiState = uiState,
                     onBack = viewModel::closeSettings,
                     onAudioModeChange = viewModel::setAudioMode,
+                    onAcousticEnsembleChange = viewModel::setAcousticEnsemble,
+                    onPreviewHarmony = viewModel::previewHarmonyChord,
                     onMusicVolumeChange = viewModel::previewMusicVolume,
                     onSfxVolumeChange = viewModel::previewSfxVolume,
                     onAmbientVolumeChange = viewModel::previewAmbientVolume,
@@ -205,6 +215,25 @@ fun RippleGardenApp(
                 onDismiss = viewModel::closeJournal,
                 onSelectFlowerStyle = viewModel::setFlowerStyle,
                 onSelectParticleStyle = viewModel::setParticleStyle
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState.showSoundSanctuary,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(180))
+        ) {
+            SoundSanctuaryOverlay(
+                uiState = uiState,
+                audioPulseProvider = audioPulseProvider,
+                onDismiss = viewModel::closeSoundSanctuary,
+                onAudioModeChange = viewModel::setAudioMode,
+                onEnsembleChange = viewModel::setAcousticEnsemble,
+                onMusicVolumeChange = viewModel::previewMusicVolume,
+                onSfxVolumeChange = viewModel::previewSfxVolume,
+                onAmbientVolumeChange = viewModel::previewAmbientVolume,
+                onVolumeCommit = viewModel::commitVolumeSettings,
+                onPreviewChord = viewModel::previewHarmonyChord
             )
         }
     }

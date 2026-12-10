@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.BuildConfig
+import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
 import com.example.model.Entitlements
 import com.example.model.FlowerStyle
@@ -71,6 +72,7 @@ class GameRepository(private val context: Context) {
         val PARTICLE_STYLE = stringPreferencesKey("particle_style_v1")
         val KOI_STYLE = stringPreferencesKey("koi_style_v1")
         val SOUNDSCAPE_STYLE = stringPreferencesKey("soundscape_style_v1")
+        val ACOUSTIC_ENSEMBLE = stringPreferencesKey("acoustic_ensemble_v1")
     }
 
     private val safeData: Flow<Preferences> = context.rippleGardenDataStore.data
@@ -115,9 +117,9 @@ class GameRepository(private val context: Context) {
     val settingsFlow: Flow<UserSettings> = safeData.map { prefs ->
         UserSettings(
             audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
-            musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.55f).coerceIn(0f, 1f),
+            musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.68f).coerceIn(0f, 1f),
             sfxVolume = (prefs[Keys.SFX_VOL] ?: 0.78f).coerceIn(0f, 1f),
-            ambientVolume = (prefs[Keys.AMBIENT_VOL] ?: 0.65f).coerceIn(0f, 1f),
+            ambientVolume = (prefs[Keys.AMBIENT_VOL] ?: 0.58f).coerceIn(0f, 1f),
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
             highContrast = prefs[Keys.HIGH_CONTRAST] ?: false,
@@ -126,7 +128,8 @@ class GameRepository(private val context: Context) {
             flowerStyle = parseEnum(prefs[Keys.FLOWER_STYLE], FlowerStyle.LOTUS),
             particleStyle = parseEnum(prefs[Keys.PARTICLE_STYLE], ParticleStyle.FIREFLIES),
             koiStyle = parseEnum(prefs[Keys.KOI_STYLE], KoiStyle.CLASSIC_POND),
-            soundscapeStyle = parseEnum(prefs[Keys.SOUNDSCAPE_STYLE], SoundscapeStyle.TRANQUIL_POND)
+            soundscapeStyle = parseEnum(prefs[Keys.SOUNDSCAPE_STYLE], SoundscapeStyle.TRANQUIL_POND),
+            acousticEnsemble = parseEnum(prefs[Keys.ACOUSTIC_ENSEMBLE], AcousticEnsemble.FELT_PIANO)
         )
     }
 
@@ -268,9 +271,9 @@ class GameRepository(private val context: Context) {
         context.rippleGardenDataStore.edit { prefs ->
             val current = UserSettings(
                 audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
-                musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.55f).coerceIn(0f, 1f),
+                musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.68f).coerceIn(0f, 1f),
                 sfxVolume = (prefs[Keys.SFX_VOL] ?: 0.78f).coerceIn(0f, 1f),
-                ambientVolume = (prefs[Keys.AMBIENT_VOL] ?: 0.65f).coerceIn(0f, 1f),
+                ambientVolume = (prefs[Keys.AMBIENT_VOL] ?: 0.58f).coerceIn(0f, 1f),
                 hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
                 reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
                 highContrast = prefs[Keys.HIGH_CONTRAST] ?: false,
@@ -279,7 +282,8 @@ class GameRepository(private val context: Context) {
                 flowerStyle = parseEnum(prefs[Keys.FLOWER_STYLE], FlowerStyle.LOTUS),
                 particleStyle = parseEnum(prefs[Keys.PARTICLE_STYLE], ParticleStyle.FIREFLIES),
                 koiStyle = parseEnum(prefs[Keys.KOI_STYLE], KoiStyle.CLASSIC_POND),
-                soundscapeStyle = parseEnum(prefs[Keys.SOUNDSCAPE_STYLE], SoundscapeStyle.TRANQUIL_POND)
+                soundscapeStyle = parseEnum(prefs[Keys.SOUNDSCAPE_STYLE], SoundscapeStyle.TRANQUIL_POND),
+                acousticEnsemble = parseEnum(prefs[Keys.ACOUSTIC_ENSEMBLE], AcousticEnsemble.FELT_PIANO)
             )
             val updated = transform(current)
             prefs[Keys.AUDIO_MODE] = updated.audioMode.name
@@ -295,6 +299,7 @@ class GameRepository(private val context: Context) {
             prefs[Keys.PARTICLE_STYLE] = updated.particleStyle.name
             prefs[Keys.KOI_STYLE] = updated.koiStyle.name
             prefs[Keys.SOUNDSCAPE_STYLE] = updated.soundscapeStyle.name
+            prefs[Keys.ACOUSTIC_ENSEMBLE] = updated.acousticEnsemble.name
         }
     }
 
