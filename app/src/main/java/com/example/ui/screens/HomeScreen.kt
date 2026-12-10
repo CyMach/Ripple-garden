@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -65,9 +66,10 @@ fun HomeScreen(
     uiState: RippleGardenUiState,
     simulation: PondSimulation,
     frameTick: Long,
-    onPondTap: (Float, Float) -> Unit,
+    onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
     onContinue: () -> Unit,
+    onOpenDailyPond: () -> Unit,
     onOpenPuzzleGarden: () -> Unit,
     onOpenFreePond: () -> Unit,
     onOpenEndlessGarden: () -> Unit,
@@ -86,6 +88,7 @@ fun HomeScreen(
             koiStyle = uiState.settings.koiStyle,
             reducedMotion = uiState.settings.reducedMotion,
             highContrast = uiState.settings.highContrast,
+            enableChargeRipple = true,
             onPondTap = onPondTap,
             onPondSkim = onPondSkim,
             modifier = Modifier.fillMaxSize()
@@ -140,7 +143,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${uiState.progress.totalPetals} / 90",
+                            text = "${uiState.progress.totalPetals} / 135",
                             style = MaterialTheme.typography.labelLarge,
                             color = SoftMistText
                         )
@@ -252,9 +255,23 @@ fun HomeScreen(
                     )
                 }
 
+                val dailyDoneToday = uiState.progress.lastCompletedDailyKey == uiState.todayDailyKey
+                HomeModeCard(
+                    title = if (dailyDoneToday) "Daily Pond  •  Bloomed" else "Daily Pond",
+                    subtitle = when {
+                        dailyDoneToday -> "Today's ritual complete • ${uiState.progress.totalDailyBlooms} total blooms"
+                        uiState.progress.totalDailyBlooms > 0 -> "Fresh chime pond today • ${uiState.progress.totalDailyBlooms} bloomed"
+                        else -> "A fresh free pond with lotus bells every day"
+                    },
+                    icon = Icons.Rounded.WbSunny,
+                    accent = WarmGoldAccent,
+                    testTag = "home_daily_pond_button",
+                    onClick = onOpenDailyPond
+                )
+
                 HomeModeCard(
                     title = stringResource(R.string.btn_puzzle_garden),
-                    subtitle = "${uiState.progress.completedLevels.size} of 30 ponds bloomed",
+                    subtitle = "${uiState.progress.completedLevels.size} of 45 ponds bloomed",
                     icon = Icons.Rounded.GridView,
                     accent = SoftLotusPink,
                     testTag = "home_puzzle_garden_button",

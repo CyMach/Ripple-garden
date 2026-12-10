@@ -42,6 +42,8 @@ class GameRepository(private val context: Context) {
         val HIGHEST_ENDLESS = intPreferencesKey("highest_endless_stage_v1")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done_v1")
         val FREE_POND_THEME = stringPreferencesKey("free_pond_theme_v1")
+        val LAST_DAILY_KEY = stringPreferencesKey("last_daily_pond_key_v1")
+        val TOTAL_DAILY_BLOOMS = intPreferencesKey("total_daily_blooms_v1")
 
         val OWNED_PRODUCTS = stringSetPreferencesKey("owned_store_products_v1")
         val DEBUG_PREVIEW_PRODUCTS = stringSetPreferencesKey("debug_preview_products_v1")
@@ -69,10 +71,12 @@ class GameRepository(private val context: Context) {
     val progressFlow: Flow<GameProgress> = safeData.map { prefs ->
         GameProgress(
             completedLevels = decodeCompletedLevels(prefs[Keys.COMPLETED_LEVELS]),
-            currentLevel = (prefs[Keys.CURRENT_LEVEL] ?: 1).coerceIn(1, 30),
+            currentLevel = (prefs[Keys.CURRENT_LEVEL] ?: 1).coerceIn(1, 45),
             highestEndlessStage = (prefs[Keys.HIGHEST_ENDLESS] ?: 0).coerceAtLeast(0),
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
-            freePondTheme = parseEnum(prefs[Keys.FREE_POND_THEME], PondTheme.MORNING)
+            freePondTheme = parseEnum(prefs[Keys.FREE_POND_THEME], PondTheme.MORNING),
+            lastCompletedDailyKey = prefs[Keys.LAST_DAILY_KEY] ?: "",
+            totalDailyBlooms = (prefs[Keys.TOTAL_DAILY_BLOOMS] ?: 0).coerceAtLeast(0)
         )
     }
 
@@ -136,7 +140,7 @@ class GameRepository(private val context: Context) {
                 currentMap[levelId] = safePetals
             }
             prefs[Keys.COMPLETED_LEVELS] = encodeCompletedLevels(currentMap)
-            val nextLevel = (levelId + 1).coerceAtMost(30)
+            val nextLevel = (levelId + 1).coerceAtMost(45)
             val savedCurrent = prefs[Keys.CURRENT_LEVEL] ?: 1
             if (nextLevel > savedCurrent) {
                 prefs[Keys.CURRENT_LEVEL] = nextLevel
@@ -146,7 +150,7 @@ class GameRepository(private val context: Context) {
 
     suspend fun setCurrentLevel(levelId: Int) {
         context.rippleGardenDataStore.edit { prefs ->
-            prefs[Keys.CURRENT_LEVEL] = levelId.coerceIn(1, 30)
+            prefs[Keys.CURRENT_LEVEL] = levelId.coerceIn(1, 45)
         }
     }
 
@@ -155,6 +159,16 @@ class GameRepository(private val context: Context) {
             val prev = prefs[Keys.HIGHEST_ENDLESS] ?: 0
             if (stageNumber > prev) {
                 prefs[Keys.HIGHEST_ENDLESS] = stageNumber
+            }
+        }
+    }
+
+    suspend fun recordDailyPondCompleted(dateKey: String) {
+        context.rippleGardenDataStore.edit { prefs ->
+            val prevKey = prefs[Keys.LAST_DAILY_KEY] ?: ""
+            if (prevKey != dateKey) {
+                prefs[Keys.LAST_DAILY_KEY] = dateKey
+                prefs[Keys.TOTAL_DAILY_BLOOMS] = (prefs[Keys.TOTAL_DAILY_BLOOMS] ?: 0) + 1
             }
         }
     }
@@ -232,7 +246,7 @@ class GameRepository(private val context: Context) {
                 if (parts.size == 2) {
                     val lvl = parts[0].trim().toIntOrNull()
                     val petals = parts[1].trim().toIntOrNull()
-                    if (lvl != null && petals != null && lvl in 1..30) {
+                    if (lvl != null && petals != null && lvl in 1..45) {
                         result[lvl] = petals.coerceIn(1, 3)
                     }
                 }

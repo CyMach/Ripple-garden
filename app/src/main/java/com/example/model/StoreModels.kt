@@ -20,8 +20,8 @@ enum class StoreProduct(
         subtitle = "Everything in Ripple Garden — forever",
         fallbackPrice = "$4.99",
         highlights = listOf(
-            "Twilight Pond (Ponds 11–20) & Moonlit Pond (21–30)",
-            "Endless Garden procedural mode",
+            "All 45 handcrafted ponds across 4 serene chapters",
+            "Resonance Bell Sanctuary & Endless Garden mode",
             "All 3 Seasonal Themes, Koi Varieties & Soundscapes"
         ),
         isBundle = true
@@ -29,12 +29,12 @@ enum class StoreProduct(
     FULL_GARDEN_UNLOCK(
         productId = "ripple_garden_full_unlock",
         title = "Full Garden Unlock",
-        subtitle = "Unlock all 30 handcrafted ponds & Endless Garden",
+        subtitle = "Unlock all 45 handcrafted ponds & Endless Garden",
         fallbackPrice = "$2.99",
         highlights = listOf(
-            "Twilight Pond chapter (Ponds 11–20)",
-            "Moonlit Pond chapter (Ponds 21–30)",
-            "Infinite Endless Garden mode"
+            "Twilight Pond (11–20) & Moonlit Pond (21–30)",
+            "Starlight Sanctuary Resonance Bells (Ponds 31–45)",
+            "Infinite Endless Garden procedural mode"
         )
     ),
     SAKURA_SPRING_PACK(

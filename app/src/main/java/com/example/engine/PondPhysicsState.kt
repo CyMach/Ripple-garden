@@ -112,6 +112,19 @@ class GlowPlantEntity(
     var glowIntensity: Float = 0.15f
 )
 
+/**
+ * Floating bronze-and-crystal lotus bell that rings when a ripple reaches it
+ * and emits a synchronized golden echo ripple across the pond.
+ */
+class ResonanceBellEntity(
+    val x: Float,
+    val y: Float,
+    val radius: Float = 0.044f,
+    val pitchIndex: Int = 0,
+    var ringIntensity: Float = 0f,
+    var cooldown: Float = 0f
+)
+
 class RippleEntity {
     var active: Boolean = false
     var originX: Float = 0f
@@ -126,7 +139,9 @@ class RippleEntity {
     var affectedGlowMask: Long = 0L
     var affectedLeafMask: Long = 0L
     var affectedKoiMask: Long = 0L
+    var affectedBellMask: Long = 0L
     var affectsSeeds: Boolean = true
+    var echoDepth: Int = 0
     var tintColor: SeedColor? = null
 
     val alpha: Float
@@ -145,6 +160,7 @@ class RippleEntity {
         maxRadius: Float = 0.68f,
         lifetime: Float = 1.35f,
         affectsSeeds: Boolean = true,
+        echoDepth: Int = 0,
         tintColor: SeedColor? = null
     ) {
         active = true
@@ -157,11 +173,13 @@ class RippleEntity {
         age = 0f
         this.strength = strength
         this.affectsSeeds = affectsSeeds
+        this.echoDepth = echoDepth
         this.tintColor = tintColor
         affectedSeedMask = 0L
         affectedGlowMask = 0L
         affectedLeafMask = 0L
         affectedKoiMask = 0L
+        affectedBellMask = 0L
     }
 }
 
@@ -227,6 +245,22 @@ class BedPebbleEntity(
     val radiusY: Float,
     val angle: Float,
     val shadeIndex: Int
+)
+
+/**
+ * Delicate iridescent pond dragonfly that glides briefly over the water,
+ * pauses gracefully, and flutters away when ripples approach.
+ */
+class DragonflyEntity(
+    var x: Float = -0.25f,
+    var y: Float = 0.45f,
+    var targetX: Float = 0.65f,
+    var targetY: Float = 0.55f,
+    var heading: Float = 0.2f,
+    var wingPhase: Float = 0f,
+    var restTimer: Float = 0f,
+    var presenceAlpha: Float = 0f,
+    var awayTimer: Float = 3.5f
 )
 
 class BurstParticleEntity {

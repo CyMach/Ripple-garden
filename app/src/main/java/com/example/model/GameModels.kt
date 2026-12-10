@@ -8,7 +8,8 @@ data class Vec2(val x: Float = 0f, val y: Float = 0f)
 enum class GameMode {
     PUZZLE,
     FREE_POND,
-    ENDLESS
+    ENDLESS,
+    DAILY_POND
 }
 
 enum class PondTheme(
@@ -104,7 +105,8 @@ enum class FreePondTool {
     FLOWER,
     STONE,
     CURRENT,
-    GLOW_PLANT
+    GLOW_PLANT,
+    BELL
 }
 
 @Immutable
@@ -167,6 +169,14 @@ data class GlowPlantConfig(
 )
 
 @Immutable
+data class ResonanceBellConfig(
+    val x: Float,
+    val y: Float,
+    val radius: Float = 0.044f,
+    val pitchIndex: Int = 0
+)
+
+@Immutable
 data class LevelDefinition(
     val id: Int,
     val title: String,
@@ -178,6 +188,7 @@ data class LevelDefinition(
     val currents: List<CurrentZoneConfig> = emptyList(),
     val lilyPads: List<LilyPadConfig> = emptyList(),
     val glowPlants: List<GlowPlantConfig> = emptyList(),
+    val bells: List<ResonanceBellConfig> = emptyList(),
     val hintMessage: String? = null
 )
 
@@ -204,7 +215,9 @@ data class GameProgress(
     val currentLevel: Int = 1,
     val highestEndlessStage: Int = 0,
     val onboardingCompleted: Boolean = false,
-    val freePondTheme: PondTheme = PondTheme.MORNING
+    val freePondTheme: PondTheme = PondTheme.MORNING,
+    val lastCompletedDailyKey: String = "",
+    val totalDailyBlooms: Int = 0
 ) {
     val totalPetals: Int
         get() = completedLevels.values.sum()
@@ -212,14 +225,15 @@ data class GameProgress(
     val highestUnlockedLevel: Int
         get() {
             val maxCompleted = completedLevels.keys.maxOrNull() ?: 0
-            return (maxCompleted + 1).coerceIn(1, 30)
+            return (maxCompleted + 1).coerceIn(1, 45)
         }
 }
 
 sealed interface SimulationEvent {
-    data class RippleCreated(val x: Float, val y: Float) : SimulationEvent
+    data class RippleCreated(val x: Float, val y: Float, val power: Float = 0f) : SimulationEvent
     data class SeedNudged(val intensity: Float) : SimulationEvent
     data class FlowerBloomed(val flowerIndex: Int, val color: SeedColor) : SimulationEvent
     data class GlowPlantPulsed(val x: Float, val y: Float) : SimulationEvent
+    data class BellChimed(val x: Float, val y: Float, val pitchIndex: Int) : SimulationEvent
     data class LevelCompleted(val ripplesUsed: Int, val petalsEarned: Int) : SimulationEvent
 }

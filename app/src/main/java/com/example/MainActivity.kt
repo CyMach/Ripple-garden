@@ -109,6 +109,7 @@ fun RippleGardenApp(
                 onPondTap = viewModel::onPondTapped,
                 onPondSkim = viewModel::onPondSkimmed,
                 onContinue = viewModel::continueJourney,
+                onOpenDailyPond = viewModel::startDailyPond,
                 onOpenPuzzleGarden = viewModel::openLevelSelect,
                 onOpenFreePond = viewModel::startFreePond,
                 onOpenEndlessGarden = { viewModel.startEndlessGarden() },

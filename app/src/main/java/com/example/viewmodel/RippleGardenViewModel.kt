@@ -8,6 +8,7 @@ import com.example.BuildConfig
 import com.example.audio.HapticFeedbackHelper
 import com.example.audio.PondAudioEngine
 import com.example.billing.PlayBillingManager
+import com.example.data.DailyPondGenerator
 import com.example.data.EndlessGenerator
 import com.example.data.GameRepository
 import com.example.data.LevelCatalog
@@ -45,6 +46,7 @@ data class CompletionResult(
     val recommendedRipples: Int,
     val petalsEarned: Int,
     val isEndless: Boolean,
+    val isDaily: Boolean = false,
     val stageOrLevelNumber: Int,
     val hasNextLevel: Boolean,
     val nextRequiresUnlock: Boolean = false
@@ -58,6 +60,8 @@ data class RippleGardenUiState(
     val activeTheme: PondTheme = PondTheme.TWILIGHT,
     val activeLevelId: Int = 1,
     val activeLevelTitle: String = "First Ripple",
+    val activeLevelTip: String? = null,
+    val todayDailyKey: String = DailyPondGenerator.todayKey(),
     val endlessStage: Int = 1,
     val rippleCount: Int = 0,
     val recommendedRipples: Int = 2,
@@ -193,8 +197,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         for (event in events) {
             when (event) {
                 is SimulationEvent.RippleCreated -> {
-                    audioEngine.playWaterTap(event.x, event.y)
-                    haptics.gentleRipple(hapticsOn)
+                    audioEngine.playWaterTap(event.x, event.y, event.power)
+                    if (event.power > 0.45f) {
+                        haptics.gentleBloom(hapticsOn)
+                    } else {
+                        haptics.gentleRipple(hapticsOn)
+                    }
                 }
                 is SimulationEvent.SeedNudged -> {
                     if (event.intensity > 0.35f) {
@@ -207,6 +215,10 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 }
                 is SimulationEvent.GlowPlantPulsed -> {
                     audioEngine.playSeedNudge(0.45f)
+                }
+                is SimulationEvent.BellChimed -> {
+                    audioEngine.playResonanceBell(event.x, event.pitchIndex)
+                    haptics.gentleRipple(hapticsOn)
                 }
                 is SimulationEvent.LevelCompleted -> {
                     audioEngine.playLevelComplete()
@@ -239,9 +251,32 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         recommendedRipples = it.recommendedRipples,
                         petalsEarned = petalsEarned,
                         isEndless = false,
+                        isDaily = false,
                         stageOrLevelNumber = levelId,
                         hasNextLevel = hasNext,
                         nextRequiresUnlock = nextRequiresUnlock
+                    )
+                )
+            }
+        } else if (state.mode == GameMode.DAILY_POND) {
+            val todayKey = DailyPondGenerator.todayKey()
+            viewModelScope.launch {
+                repository.recordDailyPondCompleted(todayKey)
+            }
+            _uiState.update {
+                it.copy(
+                    todayDailyKey = todayKey,
+                    showHintBanner = false,
+                    completion = CompletionResult(
+                        ripplesUsed = ripplesUsed,
+                        recommendedRipples = it.recommendedRipples,
+                        petalsEarned = petalsEarned,
+                        isEndless = false,
+                        isDaily = true,
+                        stageOrLevelNumber = it.progress.totalDailyBlooms +
+                            if (it.progress.lastCompletedDailyKey == todayKey) 0 else 1,
+                        hasNextLevel = false,
+                        nextRequiresUnlock = false
                     )
                 )
             }
@@ -258,6 +293,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         recommendedRipples = it.recommendedRipples,
                         petalsEarned = petalsEarned,
                         isEndless = true,
+                        isDaily = false,
                         stageOrLevelNumber = stage,
                         hasNextLevel = true,
                         nextRequiresUnlock = false
@@ -366,6 +402,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 activeTheme = def.theme,
                 activeLevelId = def.id,
                 activeLevelTitle = def.title,
+                activeLevelTip = def.hintMessage,
                 rippleCount = 0,
                 recommendedRipples = def.recommendedRipples,
                 canUndo = false,
@@ -373,6 +410,30 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = if (startOnboarding) 1 else 0
+            )
+        }
+    }
+
+    fun startDailyPond() {
+        audioEngine.playUiTap()
+        val todayKey = DailyPondGenerator.todayKey()
+        val def = DailyPondGenerator.generateForDateKey(todayKey)
+        simulation.loadLevel(def, GameMode.DAILY_POND)
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.GAME,
+                mode = GameMode.DAILY_POND,
+                activeTheme = def.theme,
+                activeLevelTitle = def.title,
+                activeLevelTip = "Hold briefly for a deeper swell, or chime a golden bell.",
+                todayDailyKey = todayKey,
+                rippleCount = 0,
+                recommendedRipples = def.recommendedRipples,
+                canUndo = false,
+                isPaused = false,
+                completion = null,
+                showHintBanner = false,
+                onboardingStep = 0
             )
         }
     }
@@ -391,6 +452,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 mode = GameMode.FREE_POND,
                 activeTheme = chosenTheme,
                 activeLevelTitle = "Free Pond",
+                activeLevelTip = null,
                 rippleCount = 0,
                 recommendedRipples = 0,
                 canUndo = false,
@@ -420,6 +482,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 activeTheme = def.theme,
                 endlessStage = stage,
                 activeLevelTitle = def.title,
+                activeLevelTip = null,
                 rippleCount = 0,
                 recommendedRipples = def.recommendedRipples,
                 canUndo = false,
@@ -483,11 +546,11 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     // ==================== GAME INTERACTIONS ====================
 
-    fun onPondTapped(pondX: Float, pondY: Float) {
+    fun onPondTapped(pondX: Float, pondY: Float, power: Float = 0f) {
         val state = _uiState.value
 
         if (state.screen == AppScreen.HOME) {
-            simulation.spawnRipple(pondX, pondY, countTowardScore = false)
+            simulation.spawnRipple(pondX, pondY, countTowardScore = false, power = power)
             return
         }
 
@@ -495,17 +558,18 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
         if (state.mode == GameMode.FREE_POND) {
             when (state.freePondTool) {
-                FreePondTool.RIPPLE -> simulation.spawnRipple(pondX, pondY, countTowardScore = false)
+                FreePondTool.RIPPLE -> simulation.spawnRipple(pondX, pondY, countTowardScore = false, power = power)
                 FreePondTool.SEED -> simulation.placeFreePondSeed(pondX, pondY)
                 FreePondTool.FLOWER -> simulation.placeFreePondFlower(pondX, pondY)
                 FreePondTool.STONE -> simulation.placeFreePondStone(pondX, pondY)
                 FreePondTool.CURRENT -> simulation.placeFreePondCurrent(pondX, pondY)
                 FreePondTool.GLOW_PLANT -> simulation.placeFreePondGlowPlant(pondX, pondY)
+                FreePondTool.BELL -> simulation.placeFreePondBell(pondX, pondY)
             }
             return
         }
 
-        simulation.spawnRipple(pondX, pondY, countTowardScore = true)
+        simulation.spawnRipple(pondX, pondY, countTowardScore = true, power = power)
 
         var nextOnboarding = state.onboardingStep
         if (state.onboardingStep == 1 || state.onboardingStep == 2) {
@@ -520,6 +584,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 rippleCount = simulation.rippleCount,
                 canUndo = simulation.canUndo,
                 showHintBanner = false,
+                activeLevelTip = null,
                 onboardingStep = nextOnboarding
             )
         }

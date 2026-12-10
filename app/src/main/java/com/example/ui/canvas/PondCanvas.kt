@@ -1,11 +1,17 @@
 package com.example.ui.canvas
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -16,12 +22,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.example.engine.BedPebbleEntity
 import com.example.engine.CaptureState
 import com.example.engine.CurrentZoneEntity
+import com.example.engine.DragonflyEntity
 import com.example.engine.FlowerEntity
 import com.example.engine.GlowPlantEntity
 import com.example.engine.HintTarget
@@ -30,6 +38,7 @@ import com.example.engine.LilyPadEntity
 import com.example.engine.POND_HEIGHT
 import com.example.engine.POND_WIDTH
 import com.example.engine.PondSimulation
+import com.example.engine.ResonanceBellEntity
 import com.example.engine.RippleEntity
 import com.example.engine.SeedEntity
 import com.example.engine.StoneEntity
@@ -70,7 +79,8 @@ fun PondCanvas(
     koiStyle: KoiStyle = KoiStyle.CLASSIC_POND,
     reducedMotion: Boolean,
     highContrast: Boolean,
-    onPondTap: (pondX: Float, pondY: Float) -> Unit,
+    enableChargeRipple: Boolean = true,
+    onPondTap: (pondX: Float, pondY: Float, power: Float) -> Unit,
     onPondSkim: ((pondX: Float, pondY: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -79,47 +89,88 @@ fun PondCanvas(
     val scratchPath = remember { Path() }
     val scratchPath2 = remember { Path() }
 
+    val latestTap by rememberUpdatedState(onPondTap)
+    val latestSkim by rememberUpdatedState(onPondSkim)
+    val latestChargeEnabled by rememberUpdatedState(enableChargeRipple)
+
+    var isCharging by remember { mutableStateOf(false) }
+    var chargePondX by remember { mutableFloatStateOf(0f) }
+    var chargePondY by remember { mutableFloatStateOf(0f) }
+    var chargeStartNanos by remember { mutableLongStateOf(0L) }
+
     Canvas(
         modifier = modifier
             .fillMaxSize()
             .semantics { contentDescription = "Interactive Ripple Garden pond surface" }
-            .pointerInput(onPondTap) {
-                detectTapGestures { tapOffset ->
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     val width = size.width.toFloat().coerceAtLeast(1f)
                     val height = size.height.toFloat().coerceAtLeast(1f)
                     val scale = min(width / POND_WIDTH, height / POND_HEIGHT)
                     val offsetX = (width - POND_WIDTH * scale) * 0.5f
                     val offsetY = (height - POND_HEIGHT * scale) * 0.5f
-                    onPondTap((tapOffset.x - offsetX) / scale, (tapOffset.y - offsetY) / scale)
-                }
-            }
-            .then(
-                if (onPondSkim != null) {
-                    Modifier.pointerInput(onPondSkim) {
-                        var lastX = -10f
-                        var lastY = -10f
-                        detectDragGestures(
-                            onDragEnd = { lastX = -10f; lastY = -10f },
-                            onDragCancel = { lastX = -10f; lastY = -10f }
-                        ) { change, _ ->
-                            val width = size.width.toFloat().coerceAtLeast(1f)
-                            val height = size.height.toFloat().coerceAtLeast(1f)
-                            val scale = min(width / POND_WIDTH, height / POND_HEIGHT)
-                            val offsetX = (width - POND_WIDTH * scale) * 0.5f
-                            val offsetY = (height - POND_HEIGHT * scale) * 0.5f
-                            val px = (change.position.x - offsetX) / scale
-                            val py = (change.position.y - offsetY) / scale
-                            if (hypot(px - lastX, py - lastY) >= 0.085f) {
-                                lastX = px
-                                lastY = py
-                                onPondSkim(px, py)
+
+                    val startPx = (down.position.x - offsetX) / scale
+                    val startPy = (down.position.y - offsetY) / scale
+                    val downNanos = System.nanoTime()
+
+                    var skimming = false
+                    var lastSkimX = startPx
+                    var lastSkimY = startPy
+                    var releasePx = startPx
+                    var releasePy = startPy
+
+                    if (latestChargeEnabled) {
+                        chargePondX = startPx
+                        chargePondY = startPy
+                        chargeStartNanos = downNanos
+                        isCharging = true
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val curPx = (change.position.x - offsetX) / scale
+                        val curPy = (change.position.y - offsetY) / scale
+                        releasePx = curPx
+                        releasePy = curPy
+
+                        val dragDistPx = hypot(change.position.x - down.position.x, change.position.y - down.position.y)
+                        val skimCallback = latestSkim
+                        if (!skimming && skimCallback != null && dragDistPx > 28f) {
+                            skimming = true
+                            isCharging = false
+                        }
+
+                        if (skimming && skimCallback != null) {
+                            if (hypot(curPx - lastSkimX, curPy - lastSkimY) >= 0.085f) {
+                                lastSkimX = curPx
+                                lastSkimY = curPy
+                                skimCallback(curPx, curPy)
                             }
+                        } else if (isCharging) {
+                            chargePondX = curPx
+                            chargePondY = curPy
+                        }
+
+                        if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                            if (!skimming) {
+                                val holdSec = (System.nanoTime() - downNanos) / 1_000_000_000f
+                                val power = if (latestChargeEnabled && holdSec > 0.14f) {
+                                    ((holdSec - 0.14f) / 0.72f).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                latestTap(releasePx, releasePy, power)
+                            }
+                            isCharging = false
+                            break
                         }
                     }
-                } else {
-                    Modifier
+                    isCharging = false
                 }
-            )
+            }
     ) {
         @Suppress("UNUSED_VARIABLE")
         val tick = frameTick
@@ -163,6 +214,11 @@ fun PondCanvas(
         // LAYER 4C: Sculpted organic river stones with moss & waterline meniscus
         for (stone in simulation.stones) {
             drawOrganicStone(stone, palette, scale, scratchPath, ::toScreen)
+        }
+
+        // LAYER 4D: Golden Resonance Bells (Lotus Chimes)
+        for (bell in simulation.bells) {
+            drawResonanceBell(bell, t, scale, ::toScreen)
         }
 
         // LAYER 5: Sculpted 3-tier Bezier flowers (Lotus, Starlight Lily, Water Camellia)
@@ -231,6 +287,20 @@ fun PondCanvas(
         }
 
         drawAmbientMotes(simulation, palette, particleStyle, t, reducedMotion, scale, scratchPath, ::toScreen)
+
+        // Delicate translucent dragonfly gliding above the pond
+        if (simulation.dragonfly.presenceAlpha > 0.01f) {
+            drawDragonfly(simulation.dragonfly, scale, ::toScreen)
+        }
+
+        // Live press-and-hold charged ripple preview ring
+        if (isCharging && enableChargeRipple) {
+            val holdSec = (System.nanoTime() - chargeStartNanos) / 1_000_000_000f
+            if (holdSec > 0.14f) {
+                val power = ((holdSec - 0.14f) / 0.72f).coerceIn(0f, 1f)
+                drawChargePreviewRing(chargePondX, chargePondY, power, palette, scale, ::toScreen)
+            }
+        }
 
         // Subtle pulsing hint ring
         val hint = simulation.activeHint
@@ -1256,5 +1326,179 @@ private fun DrawScope.drawHintIndicator(
         color = palette.rippleColor.copy(alpha = 0.82f),
         radius = 0.014f * scale,
         center = tapPos
+    )
+}
+
+private fun DrawScope.drawResonanceBell(
+    bell: ResonanceBellEntity,
+    time: Float,
+    scale: Float,
+    toScreen: (Float, Float) -> Offset
+) {
+    val center = toScreen(bell.x, bell.y)
+    val r = bell.radius * scale
+    val ring = bell.ringIntensity.coerceIn(0f, 1f)
+    val idlePulse = 0.5f + 0.5f * sin(time * 2.1f + bell.pitchIndex)
+
+    // Warm resonant aura
+    val auraR = r * (2.1f + ring * 1.8f + idlePulse * 0.25f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color(0xFFFFE59E).copy(alpha = 0.26f + ring * 0.45f),
+                Color(0xFFF2C97D).copy(alpha = 0.10f + ring * 0.22f),
+                Color.Transparent
+            ),
+            center = center,
+            radius = auraR
+        ),
+        radius = auraR,
+        center = center
+    )
+
+    // Soft underwater shadow
+    drawCircle(
+        color = Color(0x4C02080E),
+        radius = r * 1.05f,
+        center = Offset(center.x + 3f, center.y + 6f)
+    )
+
+    // Outer bronze-gold resonant rim
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color(0xFFFFF2C4),
+                Color(0xFFE3B96A),
+                Color(0xFF8B6532)
+            ),
+            center = Offset(center.x - r * 0.22f, center.y - r * 0.22f),
+            radius = r * 1.25f
+        ),
+        radius = r * (0.86f + ring * 0.08f),
+        center = center
+    )
+
+    // Inner recessed chime bowl
+    drawCircle(
+        color = Color(0xFF4F3A1E).copy(alpha = 0.72f),
+        radius = r * 0.56f,
+        center = center
+    )
+
+    // Luminous crystal striker core
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White, Color(0xFFFFE49E)),
+            center = center,
+            radius = r * (0.28f + ring * 0.12f)
+        ),
+        radius = r * (0.28f + ring * 0.12f),
+        center = center
+    )
+
+    // Concentric harmonic chime rings
+    drawCircle(
+        color = Color(0xFFFFF3CC).copy(alpha = 0.45f + ring * 0.50f),
+        radius = r * (1.16f + ring * 0.28f),
+        center = center,
+        style = Stroke(width = 1.8f + ring * 1.4f)
+    )
+}
+
+private fun DrawScope.drawDragonfly(
+    dragonfly: DragonflyEntity,
+    scale: Float,
+    toScreen: (Float, Float) -> Offset
+) {
+    val pos = toScreen(dragonfly.x, dragonfly.y)
+    val a = dragonfly.presenceAlpha.coerceIn(0f, 1f)
+    val bodyLen = 0.044f * scale
+    val deg = Math.toDegrees(dragonfly.heading.toDouble()).toFloat()
+    val wingFlap = sin(dragonfly.wingPhase) * 14f
+
+    // Faint floating shadow on water surface below dragonfly
+    rotate(degrees = deg, pivot = Offset(pos.x + 6f, pos.y + 12f)) {
+        drawOval(
+            color = Color(0x2202080E).copy(alpha = a * 0.22f),
+            topLeft = Offset(pos.x + 6f - bodyLen * 0.45f, pos.y + 12f - bodyLen * 0.14f),
+            size = Size(bodyLen * 0.9f, bodyLen * 0.28f)
+        )
+    }
+
+    rotate(degrees = deg, pivot = pos) {
+        // Two pairs of shimmering translucent wings
+        val wingColor = Color(0xFFD8F6FF).copy(alpha = a * 0.48f)
+        for (side in listOf(-1f, 1f)) {
+            rotate(degrees = side * (66f + wingFlap), pivot = Offset(pos.x + bodyLen * 0.12f, pos.y)) {
+                drawOval(
+                    color = wingColor,
+                    topLeft = Offset(pos.x + bodyLen * 0.12f, pos.y - bodyLen * 0.12f),
+                    size = Size(bodyLen * 0.72f, bodyLen * 0.24f)
+                )
+            }
+            rotate(degrees = side * (104f - wingFlap * 0.7f), pivot = Offset(pos.x, pos.y)) {
+                drawOval(
+                    color = wingColor.copy(alpha = a * 0.36f),
+                    topLeft = Offset(pos.x, pos.y - bodyLen * 0.10f),
+                    size = Size(bodyLen * 0.58f, bodyLen * 0.20f)
+                )
+            }
+        }
+
+        // Slender iridescent teal-gold body & tail
+        drawLine(
+            color = Color(0xFF9EE8E5).copy(alpha = a * 0.88f),
+            start = Offset(pos.x - bodyLen * 0.58f, pos.y),
+            end = Offset(pos.x + bodyLen * 0.26f, pos.y),
+            strokeWidth = (bodyLen * 0.12f).coerceAtLeast(2.2f),
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = Color(0xFFFFEAB0).copy(alpha = a * 0.92f),
+            radius = (bodyLen * 0.11f).coerceAtLeast(2.4f),
+            center = Offset(pos.x + bodyLen * 0.28f, pos.y)
+        )
+    }
+}
+
+private fun DrawScope.drawChargePreviewRing(
+    pondX: Float,
+    pondY: Float,
+    power: Float,
+    palette: PondVisualPalette,
+    scale: Float,
+    toScreen: (Float, Float) -> Offset
+) {
+    val center = toScreen(pondX, pondY)
+    val baseR = (0.045f + power * 0.125f) * scale
+    val glowColor = if (power > 0.65f) Color(0xFFFFE7A8) else palette.rippleColor
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                glowColor.copy(alpha = 0.22f + power * 0.22f),
+                Color.Transparent
+            ),
+            center = center,
+            radius = baseR * 1.45f
+        ),
+        radius = baseR * 1.45f,
+        center = center
+    )
+
+    // Outer breathing swell ring
+    drawCircle(
+        color = glowColor.copy(alpha = 0.45f + power * 0.45f),
+        radius = baseR,
+        center = center,
+        style = Stroke(width = 2.4f + power * 2.2f)
+    )
+
+    // Subtle inner echo preview ring
+    drawCircle(
+        color = Color.White.copy(alpha = 0.35f + power * 0.40f),
+        radius = baseR * 0.58f,
+        center = center,
+        style = Stroke(width = 1.5f)
     )
 }

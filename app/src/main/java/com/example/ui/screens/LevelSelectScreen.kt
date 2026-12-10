@@ -62,10 +62,48 @@ fun LevelSelectScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    data class ChapterSpec(
+        val key: String,
+        val title: String,
+        val subtitle: String,
+        val levels: List<LevelDefinition>,
+        val accent: Color,
+        val isFreeChapter: Boolean
+    )
+
     val chapters = listOf(
-        Triple(PondTheme.MORNING, LevelCatalog.levels.filter { it.id in 1..10 }, WarmGoldAccent),
-        Triple(PondTheme.TWILIGHT, LevelCatalog.levels.filter { it.id in 11..20 }, MutedLavenderGlow),
-        Triple(PondTheme.MOONLIT, LevelCatalog.levels.filter { it.id in 21..30 }, PaleCyanGlow)
+        ChapterSpec(
+            key = "MORNING",
+            title = PondTheme.MORNING.displayName,
+            subtitle = PondTheme.MORNING.subtitle,
+            levels = LevelCatalog.levels.filter { it.id in 1..10 },
+            accent = WarmGoldAccent,
+            isFreeChapter = true
+        ),
+        ChapterSpec(
+            key = "TWILIGHT",
+            title = PondTheme.TWILIGHT.displayName,
+            subtitle = PondTheme.TWILIGHT.subtitle,
+            levels = LevelCatalog.levels.filter { it.id in 11..20 },
+            accent = MutedLavenderGlow,
+            isFreeChapter = false
+        ),
+        ChapterSpec(
+            key = "MOONLIT",
+            title = PondTheme.MOONLIT.displayName,
+            subtitle = PondTheme.MOONLIT.subtitle,
+            levels = LevelCatalog.levels.filter { it.id in 21..30 },
+            accent = PaleCyanGlow,
+            isFreeChapter = false
+        ),
+        ChapterSpec(
+            key = "SANCTUARY",
+            title = "Starlight Sanctuary",
+            subtitle = "Golden resonance bells & synchronized echo waves",
+            levels = LevelCatalog.levels.filter { it.id in 31..45 },
+            accent = SoftLotusPink,
+            isFreeChapter = false
+        )
     )
 
     Box(
@@ -122,7 +160,7 @@ fun LevelSelectScreen(
                         color = SoftMistText
                     )
                     Text(
-                        text = "${uiState.progress.completedLevels.size} of 30 ponds complete",
+                        text = "${uiState.progress.completedLevels.size} of 45 ponds complete",
                         style = MaterialTheme.typography.labelMedium,
                         color = MutedMistText
                     )
@@ -161,13 +199,14 @@ fun LevelSelectScreen(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                chapters.forEach { (theme, levels, accent) ->
-                    val requiresFullUnlock = theme != PondTheme.MORNING && !uiState.entitlements.hasFullGarden
-                    item(key = theme.name) {
+                chapters.forEach { chapter ->
+                    val requiresFullUnlock = !chapter.isFreeChapter && !uiState.entitlements.hasFullGarden
+                    item(key = chapter.key) {
                         ChapterSection(
-                            theme = theme,
-                            levels = levels,
-                            accent = accent,
+                            title = chapter.title,
+                            subtitle = chapter.subtitle,
+                            levels = chapter.levels,
+                            accent = chapter.accent,
                             completedMap = uiState.progress.completedLevels,
                             highestUnlocked = uiState.progress.highestUnlockedLevel,
                             requiresFullUnlock = requiresFullUnlock,
@@ -183,7 +222,8 @@ fun LevelSelectScreen(
 
 @Composable
 private fun ChapterSection(
-    theme: PondTheme,
+    title: String,
+    subtitle: String,
     levels: List<LevelDefinition>,
     accent: Color,
     completedMap: Map<Int, Int>,
@@ -205,12 +245,12 @@ private fun ChapterSection(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = theme.displayName,
+                        text = title,
                         style = MaterialTheme.typography.headlineSmall,
                         color = SoftMistText
                     )
                     Text(
-                        text = theme.subtitle,
+                        text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedMistText
                     )
@@ -261,7 +301,8 @@ private fun ChapterSection(
                     ) {
                         rowLevels.forEach { level ->
                             val petals = completedMap[level.id] ?: 0
-                            val progressionUnlocked = level.id <= highestUnlocked || level.id == 1 || level.id == 11 || level.id == 21
+                            val progressionUnlocked = level.id <= highestUnlocked ||
+                                level.id == 1 || level.id == 11 || level.id == 21 || level.id == 31
                             val isPlayable = !requiresFullUnlock && progressionUnlocked
                             LevelTile(
                                 levelId = level.id,

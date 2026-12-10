@@ -38,12 +38,15 @@ import androidx.compose.material.icons.rounded.Circle
 import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,7 +94,7 @@ fun GameScreen(
     uiState: RippleGardenUiState,
     simulation: PondSimulation,
     frameTick: Long,
-    onPondTap: (Float, Float) -> Unit,
+    onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
     onBack: () -> Unit,
     onUndo: () -> Unit,
@@ -102,15 +106,18 @@ fun GameScreen(
     onSelectFreePondTool: (FreePondTool) -> Unit,
     onCycleFreePondTheme: () -> Unit
 ) {
+    var zenViewHidden by remember { mutableStateOf(false) }
+
     BackHandler {
-        if (uiState.isPaused) {
-            onTogglePause()
-        } else {
-            onBack()
+        when {
+            zenViewHidden -> zenViewHidden = false
+            uiState.isPaused -> onTogglePause()
+            else -> onBack()
         }
     }
 
     val allowSkim = uiState.mode == GameMode.FREE_POND && uiState.freePondTool == FreePondTool.RIPPLE
+    val allowCharge = uiState.mode != GameMode.FREE_POND || uiState.freePondTool == FreePondTool.RIPPLE
 
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. Full-bleed interactive pond
@@ -123,12 +130,18 @@ fun GameScreen(
             koiStyle = uiState.settings.koiStyle,
             reducedMotion = uiState.settings.reducedMotion,
             highContrast = uiState.settings.highContrast,
+            enableChargeRipple = allowCharge,
             onPondTap = onPondTap,
             onPondSkim = if (allowSkim) onPondSkim else null,
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Minimal floating top HUD (never obscures core pond center)
+        // 2. Minimal floating top HUD (hidden smoothly in Zen Photo View)
+        AnimatedVisibility(
+            visible = !zenViewHidden,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -164,6 +177,7 @@ fun GameScreen(
                             GameMode.PUZZLE -> "Pond ${uiState.activeLevelId}  •  ${uiState.activeLevelTitle}"
                             GameMode.FREE_POND -> stringResource(R.string.btn_free_pond)
                             GameMode.ENDLESS -> "Endless Stage ${uiState.endlessStage}"
+                            GameMode.DAILY_POND -> uiState.activeLevelTitle
                         }
                         Text(
                             text = headerText,
@@ -251,34 +265,62 @@ fun GameScreen(
                 }
             }
 
-            // Gentle hint whisper
+            // Gentle hint or level discovery whisper (e.g. Resonance Bells / Charged Ripple)
+            val tipText = when {
+                uiState.showHintBanner && uiState.onboardingStep == 0 -> stringResource(R.string.hint_active_message)
+                uiState.activeLevelTip != null && uiState.onboardingStep == 0 && uiState.completion == null -> uiState.activeLevelTip
+                else -> null
+            }
             AnimatedVisibility(
-                visible = uiState.showHintBanner && uiState.onboardingStep == 0,
+                visible = tipText != null,
                 enter = fadeIn(),
                 exit = fadeOut()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = PondCardSurface.copy(alpha = 0.80f),
-                    border = BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.42f)),
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.hint_active_message),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = SoftMistText,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+                if (tipText != null) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = PondCardSurface.copy(alpha = 0.80f),
+                        border = BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.42f)),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Text(
+                            text = tipText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SoftMistText,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
                 }
             }
         }
+        }
+
+        // Subtle corner restore button while in Zen Photo View (Free Pond)
+        AnimatedVisibility(
+            visible = zenViewHidden,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(14.dp)
+        ) {
+            HudCircleButton(
+                icon = Icons.Rounded.Visibility,
+                contentDescription = "Show controls",
+                testTag = "zen_view_restore_button",
+                onClick = { zenViewHidden = false }
+            )
+        }
 
         // 3. Free Pond bottom sandbox toolbar
-        if (uiState.mode == GameMode.FREE_POND) {
+        if (uiState.mode == GameMode.FREE_POND && !zenViewHidden) {
             FreePondToolbar(
                 selectedTool = uiState.freePondTool,
                 onSelectTool = onSelectFreePondTool,
                 onCycleTheme = onCycleFreePondTheme,
+                onToggleZenView = { zenViewHidden = true },
                 onResetPond = onReset,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -393,6 +435,7 @@ private fun FreePondToolbar(
     selectedTool: FreePondTool,
     onSelectTool: (FreePondTool) -> Unit,
     onCycleTheme: () -> Unit,
+    onToggleZenView: () -> Unit,
     onResetPond: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -431,6 +474,13 @@ private fun FreePondToolbar(
                 onClick = { onSelectTool(FreePondTool.FLOWER) }
             )
             SandboxToolChip(
+                icon = Icons.Rounded.NotificationsActive,
+                label = "Bell",
+                selected = selectedTool == FreePondTool.BELL,
+                testTag = "sandbox_tool_bell",
+                onClick = { onSelectTool(FreePondTool.BELL) }
+            )
+            SandboxToolChip(
                 icon = Icons.Rounded.Circle,
                 label = stringResource(R.string.tool_stone),
                 selected = selectedTool == FreePondTool.STONE,
@@ -457,6 +507,13 @@ private fun FreePondToolbar(
                 selected = false,
                 testTag = "sandbox_tool_theme",
                 onClick = onCycleTheme
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.VisibilityOff,
+                label = "Zen View",
+                selected = false,
+                testTag = "sandbox_tool_zen_view",
+                onClick = onToggleZenView
             )
             SandboxToolChip(
                 icon = Icons.Rounded.Refresh,
@@ -636,10 +693,10 @@ private fun CompletionOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (result.isEndless) {
-                        stringResource(R.string.endless_complete_title)
-                    } else {
-                        stringResource(R.string.level_complete_title)
+                    text = when {
+                        result.isDaily -> "Daily Pond Bloomed"
+                        result.isEndless -> stringResource(R.string.endless_complete_title)
+                        else -> stringResource(R.string.level_complete_title)
                     },
                     style = MaterialTheme.typography.headlineMedium,
                     color = SoftMistText,
@@ -647,10 +704,10 @@ private fun CompletionOverlay(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (result.isEndless) {
-                        "Stage ${result.stageOrLevelNumber} complete  •  ${result.ripplesUsed} ripples"
-                    } else {
-                        "Pond ${result.stageOrLevelNumber}  •  ${result.ripplesUsed} ripples (guide ${result.recommendedRipples})"
+                    text = when {
+                        result.isDaily -> "Ritual #${result.stageOrLevelNumber}  •  ${result.ripplesUsed} ripples"
+                        result.isEndless -> "Stage ${result.stageOrLevelNumber} complete  •  ${result.ripplesUsed} ripples"
+                        else -> "Pond ${result.stageOrLevelNumber}  •  ${result.ripplesUsed} ripples (guide ${result.recommendedRipples})"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MutedMistText,

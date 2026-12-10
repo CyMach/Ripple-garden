@@ -23,8 +23,8 @@ import kotlin.math.hypot
 class RippleGardenSimulationTest {
 
     @Test
-    fun allThirtyLevelsAreValidAndWellSpaced() {
-        assertEquals(30, LevelCatalog.levels.size)
+    fun allFortyFiveLevelsAreValidAndWellSpaced() {
+        assertEquals(45, LevelCatalog.levels.size)
         LevelCatalog.levels.forEachIndexed { index, level ->
             assertEquals(index + 1, level.id)
             assertTrue("Level ${level.id} must have seeds", level.seeds.isNotEmpty())
@@ -190,5 +190,71 @@ class RippleGardenSimulationTest {
         assertTrue(bundleOwner.isThemeOwned(PondTheme.WINTER_LANTERNS))
         assertTrue(bundleOwner.isKoiStyleOwned(com.example.model.KoiStyle.CELESTIAL_SILVER))
         assertTrue(bundleOwner.isSoundscapeOwned(com.example.model.SoundscapeStyle.FROST_HARP))
+    }
+
+    @Test
+    fun chargedRippleDeliversStrongerImpulseThanQuickTap() {
+        val level = LevelDefinition(
+            id = 501,
+            title = "Charge Test",
+            theme = PondTheme.MORNING,
+            recommendedRipples = 2,
+            seeds = listOf(SeedConfig(1, 0.50f, 0.90f, SeedColor.WARM_GOLD, 1)),
+            flowers = listOf(FlowerConfig(1, 0.50f, 0.25f, SeedColor.WARM_GOLD))
+        )
+
+        val simQuick = PondSimulation()
+        simQuick.loadLevel(level, GameMode.PUZZLE)
+        simQuick.spawnRipple(0.50f, 1.05f, power = 0f)
+        repeat(90) { simQuick.step(1f / 60f) }
+
+        val simCharged = PondSimulation()
+        simCharged.loadLevel(level, GameMode.PUZZLE)
+        simCharged.spawnRipple(0.50f, 1.05f, power = 1f)
+        repeat(90) { simCharged.step(1f / 60f) }
+
+        assertTrue(
+            "Charged ripple should propel seed further upward than quick tap",
+            simCharged.seeds[0].y < simQuick.seeds[0].y - 0.04f
+        )
+    }
+
+    @Test
+    fun resonanceBellEmitsEchoWaveAndChimeEvent() {
+        val level = LevelDefinition(
+            id = 502,
+            title = "Bell Echo Test",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 2,
+            seeds = listOf(SeedConfig(1, 0.50f, 0.65f, SeedColor.WARM_GOLD, 1)),
+            flowers = listOf(FlowerConfig(1, 0.50f, 0.25f, SeedColor.WARM_GOLD)),
+            bells = listOf(com.example.model.ResonanceBellConfig(0.50f, 0.90f, pitchIndex = 2))
+        )
+        val sim = PondSimulation()
+        sim.loadLevel(level, GameMode.PUZZLE)
+        sim.spawnRipple(0.50f, 1.15f)
+
+        var chimeCount = 0
+        repeat(150) {
+            for (e in sim.step(1f / 60f)) {
+                if (e is SimulationEvent.BellChimed) chimeCount++
+            }
+        }
+
+        assertEquals("Bell should chime once without infinite echo loop", 1, chimeCount)
+        assertTrue("Echo wave should push seed upward", sim.seeds[0].y < 0.62f)
+    }
+
+    @Test
+    fun dailyPondGeneratorIsDeterministicPerDate() {
+        val dayA1 = com.example.data.DailyPondGenerator.generateForDateKey("2026-12-10")
+        val dayA2 = com.example.data.DailyPondGenerator.generateForDateKey("2026-12-10")
+        val dayB = com.example.data.DailyPondGenerator.generateForDateKey("2026-12-11")
+
+        assertEquals(dayA1.title, dayA2.title)
+        assertEquals(dayA1.seeds.size, dayA2.seeds.size)
+        assertEquals(dayA1.bells.size, dayA2.bells.size)
+        assertTrue("Daily pond must include at least one resonance bell", dayA1.bells.isNotEmpty())
+        assertTrue("Daily pond must have matching seeds and flowers", dayB.seeds.size == dayB.flowers.size)
     }
 }

@@ -89,20 +89,45 @@ class PondAudioEngine {
         audioThread = null
     }
 
-    fun playWaterTap(normalizedX: Float, normalizedY: Float) {
+    fun playWaterTap(normalizedX: Float, normalizedY: Float, power: Float = 0f) {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
 
+        val p = power.coerceIn(0f, 1f)
         val pan = ((normalizedX.coerceIn(0f, 1f) - 0.5f) * 1.1f).coerceIn(-0.65f, 0.65f)
-        val base = 295f + (1f - normalizedY.coerceIn(0f, 1f)) * 185f + (normalizedX - 0.5f) * 40f
+        // Charged deep ripples pitch lower & warmer like a heavier stone droplet
+        val base = (295f - p * 85f) + (1f - normalizedY.coerceIn(0f, 1f)) * 165f + (normalizedX - 0.5f) * 36f
         spawnVoice(
             kind = VoiceKind.WATER_DROP,
             baseFreq = base,
-            endFreq = base * 1.72f,
-            duration = 0.34f,
-            gain = 0.25f,
+            endFreq = base * (1.72f - p * 0.22f),
+            duration = 0.34f + p * 0.16f,
+            gain = 0.24f + p * 0.09f,
             pan = pan
         )
+        if (p > 0.32f) {
+            // Subtle warm sub-harmonic swell on charged ripples
+            spawnVoice(
+                kind = VoiceKind.SEED_SHIMMER,
+                baseFreq = base * 0.5f,
+                endFreq = base * 0.5f,
+                duration = 0.55f + p * 0.25f,
+                gain = 0.08f * p * s.sfxVolume,
+                pan = pan
+            )
+        }
+    }
+
+    fun playResonanceBell(normalizedX: Float, pitchIndex: Int) {
+        val s = settingsRef.get()
+        if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
+        val pan = ((normalizedX.coerceIn(0f, 1f) - 0.5f) * 1.0f).coerceIn(-0.6f, 0.6f)
+        val scaleIdx = (pitchIndex.mod(pentatonicScale.size - 2) + 1)
+        val root = pentatonicScale[scaleIdx]
+        // Clear bronze temple bell fundamental + shimmering fifth & octave overtone
+        spawnVoice(VoiceKind.CHIME, root, root, 2.35f, 0.21f, pan = pan)
+        spawnVoice(VoiceKind.CHIME, root * 1.5f, root * 1.5f, 1.65f, 0.085f, pan = -pan * 0.4f, delay = 0.025f)
+        spawnVoice(VoiceKind.SEED_SHIMMER, root * 2.0f, root * 2.0f, 2.10f, 0.055f * s.sfxVolume, pan = pan * 0.5f)
     }
 
     fun playWaterSkim(normalizedX: Float, normalizedY: Float) {

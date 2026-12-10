@@ -6,6 +6,7 @@ import com.example.model.GameMode
 import com.example.model.GlowPlantConfig
 import com.example.model.LevelDefinition
 import com.example.model.LilyPadConfig
+import com.example.model.ResonanceBellConfig
 import com.example.model.SeedColor
 import com.example.model.SeedConfig
 import com.example.model.SimulationEvent
@@ -32,10 +33,12 @@ class PondSimulation {
     val currents = mutableListOf<CurrentZoneEntity>()
     val lilyPads = mutableListOf<LilyPadEntity>()
     val glowPlants = mutableListOf<GlowPlantEntity>()
+    val bells = mutableListOf<ResonanceBellEntity>()
     val leaves = mutableListOf<FloatingLeafEntity>()
     val motes = mutableListOf<AmbientMoteEntity>()
     val koiList = mutableListOf<KoiEntity>()
     val bedPebbles = mutableListOf<BedPebbleEntity>()
+    val dragonfly = DragonflyEntity()
 
     // Object pools
     val ripplePool = Array(32) { RippleEntity() }
@@ -216,6 +219,10 @@ class PondSimulation {
             glowPlants.add(GlowPlantEntity(gp.x, gp.y, gp.radius))
         }
 
+        definition.bells.forEach { bc ->
+            bells.add(ResonanceBellEntity(bc.x, bc.y, bc.radius, bc.pitchIndex))
+        }
+
         rippleCount = 0
         isLevelComplete = false
         levelCompleteDelay = 0f
@@ -256,6 +263,9 @@ class PondSimulation {
                 GlowPlantConfig(0.36f, 0.40f),
                 GlowPlantConfig(0.64f, 0.80f),
                 GlowPlantConfig(0.42f, 1.02f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.66f, 0.62f, pitchIndex = 2)
             )
         )
         freePondNextId = 100
@@ -310,12 +320,13 @@ class PondSimulation {
         currents.clear()
         lilyPads.clear()
         glowPlants.clear()
+        bells.clear()
         for (r in ripplePool) r.active = false
         for (p in burstPool) p.active = false
         pendingEvents.clear()
     }
 
-    fun spawnRipple(x: Float, y: Float, countTowardScore: Boolean = true) {
+    fun spawnRipple(x: Float, y: Float, countTowardScore: Boolean = true, power: Float = 0f) {
         if (isLevelComplete && mode != GameMode.FREE_POND) return
 
         if (countTowardScore && mode != GameMode.FREE_POND) {
@@ -324,9 +335,18 @@ class PondSimulation {
             activeHint = null
         }
 
+        val p = power.coerceIn(0f, 1f)
         val slot = findAvailableRippleSlot()
-        slot.spawn(x = x, y = y)
-        pendingEvents.add(SimulationEvent.RippleCreated(x, y))
+        slot.spawn(
+            x = x,
+            y = y,
+            strength = 0.62f + p * 0.34f,
+            maxRadius = 0.68f + p * 0.22f,
+            lifetime = 1.35f + p * 0.35f,
+            affectsSeeds = true,
+            echoDepth = 0
+        )
+        pendingEvents.add(SimulationEvent.RippleCreated(x, y, p))
     }
 
     /**
@@ -456,6 +476,25 @@ class PondSimulation {
         spawnRipple(x, y, countTowardScore = false)
     }
 
+    fun placeFreePondBell(x: Float, y: Float) {
+        if (bells.size >= 6) {
+            bells.removeAt(0)
+        }
+        val pitch = freePondNextId % 8
+        freePondNextId++
+        bells.add(
+            ResonanceBellEntity(
+                x = x.coerceIn(0.12f, 0.88f),
+                y = y.coerceIn(0.18f, POND_HEIGHT - 0.16f),
+                pitchIndex = pitch,
+                ringIntensity = 0.85f,
+                cooldown = 0.45f
+            )
+        )
+        pendingEvents.add(SimulationEvent.BellChimed(x, y, pitch))
+        spawnRipple(x, y, countTowardScore = false)
+    }
+
     private fun pushUndoSnapshot() {
         if (undoStack.size >= 25) {
             undoStack.removeFirst()
@@ -562,7 +601,9 @@ class PondSimulation {
         updateSeeds(dt, reducedMotion)
         updateFlowers(dt)
         updateGlowPlants(dt)
+        updateResonanceBells(dt)
         updateKoiFish(dt, reducedMotion)
+        updateDragonfly(dt, reducedMotion)
         updateAmbientLife(dt, reducedMotion)
         updateBurstParticles(dt)
         checkLevelCompletion(dt)
@@ -656,6 +697,37 @@ class PondSimulation {
                 }
             }
 
+            // Ring Resonance Bells when ripple front crosses them and emit synchronized echo ripple
+            if (ripple.affectsSeeds && ripple.echoDepth < 2 && bells.isNotEmpty()) {
+                for (i in bells.indices) {
+                    val bit = 1L shl (i % 62)
+                    if ((ripple.affectedBellMask and bit) != 0L) continue
+                    val bell = bells[i]
+                    if (bell.cooldown > 0f) continue
+                    val dist = hypot(bell.x - ripple.originX, bell.y - ripple.originY)
+                    // Avoid re-triggering the exact bell that emitted this echo
+                    if (dist > 0.02f && dist <= ripple.maxRadius && ripple.radius >= dist - bell.radius) {
+                        ripple.affectedBellMask = ripple.affectedBellMask or bit
+                        bell.ringIntensity = 1.0f
+                        bell.cooldown = 0.85f
+                        val echoSlot = findAvailableRippleSlot()
+                        echoSlot.spawn(
+                            x = bell.x,
+                            y = bell.y,
+                            strength = 0.54f,
+                            maxRadius = 0.56f,
+                            lifetime = 1.25f,
+                            affectsSeeds = true,
+                            echoDepth = ripple.echoDepth + 1,
+                            tintColor = SeedColor.WARM_GOLD
+                        )
+                        // Prevent echo from immediately re-hitting the same bell
+                        echoSlot.affectedBellMask = echoSlot.affectedBellMask or bit
+                        pendingEvents.add(SimulationEvent.BellChimed(bell.x, bell.y, bell.pitchIndex))
+                    }
+                }
+            }
+
             // Gently startle nearby underwater koi so they swish peacefully away from ripples
             for (i in koiList.indices) {
                 val bit = 1L shl (i % 62)
@@ -672,6 +744,86 @@ class PondSimulation {
                     koi.speed = (koi.baseSpeed * 2.15f).coerceAtMost(0.14f)
                 }
             }
+        }
+    }
+
+    private fun updateResonanceBells(dt: Float) {
+        for (bell in bells) {
+            if (bell.ringIntensity > 0f) {
+                bell.ringIntensity = (bell.ringIntensity - dt * 0.85f).coerceAtLeast(0f)
+            }
+            if (bell.cooldown > 0f) {
+                bell.cooldown = (bell.cooldown - dt).coerceAtLeast(0f)
+            }
+        }
+    }
+
+    private fun updateDragonfly(dt: Float, reducedMotion: Boolean) {
+        if (reducedMotion) {
+            dragonfly.presenceAlpha = (dragonfly.presenceAlpha - dt * 1.5f).coerceAtLeast(0f)
+            return
+        }
+        dragonfly.wingPhase += dt * (if (dragonfly.restTimer > 0f) 6f else 48f)
+
+        if (dragonfly.awayTimer > 0f) {
+            dragonfly.awayTimer -= dt
+            dragonfly.presenceAlpha = (dragonfly.presenceAlpha - dt * 1.2f).coerceAtLeast(0f)
+            if (dragonfly.awayTimer <= 0f) {
+                // Re-enter from pond edge toward a lily pad or calm quadrant
+                val fromLeft = ((elapsedTime * 7f).toInt() % 2 == 0)
+                dragonfly.x = if (fromLeft) -0.10f else POND_WIDTH + 0.10f
+                dragonfly.y = 0.28f + ((elapsedTime * 0.37f) % 0.90f)
+                val pad = lilyPads.firstOrNull { !it.isObstacle }
+                if (pad != null) {
+                    dragonfly.targetX = pad.x
+                    dragonfly.targetY = pad.y
+                } else {
+                    dragonfly.targetX = 0.28f + ((elapsedTime * 0.29f) % 0.46f)
+                    dragonfly.targetY = 0.36f + ((elapsedTime * 0.43f) % 0.72f)
+                }
+            }
+            return
+        }
+
+        dragonfly.presenceAlpha = (dragonfly.presenceAlpha + dt * 1.4f).coerceAtMost(1f)
+
+        // Check if any active ripple startles the resting dragonfly
+        for (r in ripplePool) {
+            if (!r.active) continue
+            val d = hypot(dragonfly.x - r.originX, dragonfly.y - r.originY)
+            if (d < r.radius + 0.08f && d < 0.36f) {
+                dragonfly.restTimer = 0f
+                dragonfly.targetX = if (dragonfly.x < 0.5f) -0.22f else POND_WIDTH + 0.22f
+                dragonfly.targetY = (dragonfly.y - 0.18f).coerceIn(0.10f, POND_HEIGHT - 0.10f)
+                break
+            }
+        }
+
+        if (dragonfly.restTimer > 0f) {
+            dragonfly.restTimer -= dt
+            if (dragonfly.restTimer <= 0f) {
+                // Gracefully depart past pond edge
+                dragonfly.targetX = if (dragonfly.x < 0.5f) POND_WIDTH + 0.22f else -0.22f
+                dragonfly.targetY = 0.22f + ((elapsedTime * 0.51f) % 0.96f)
+            }
+            return
+        }
+
+        val dx = dragonfly.targetX - dragonfly.x
+        val dy = dragonfly.targetY - dragonfly.y
+        val dist = hypot(dx, dy)
+        if (dist < 0.025f) {
+            if (dragonfly.targetX < 0f || dragonfly.targetX > POND_WIDTH) {
+                dragonfly.awayTimer = 7.5f + ((elapsedTime * 1.3f) % 6.0f)
+            } else {
+                dragonfly.restTimer = 3.2f + ((elapsedTime * 0.7f) % 2.4f)
+            }
+        } else {
+            val desiredHeading = atan2(dy, dx)
+            dragonfly.heading = wrapAngle(dragonfly.heading + wrapAngle(desiredHeading - dragonfly.heading) * (dt * 6.5f).coerceAtMost(1f))
+            val speed = (0.14f + dist * 0.42f).coerceIn(0.14f, 0.48f)
+            dragonfly.x += cos(dragonfly.heading) * speed * dt
+            dragonfly.y += sin(dragonfly.heading) * speed * dt
         }
     }
 
