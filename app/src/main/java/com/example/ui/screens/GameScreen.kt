@@ -1,0 +1,729 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.FilterVintage
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.engine.PondSimulation
+import com.example.model.FreePondTool
+import com.example.model.GameMode
+import com.example.ui.canvas.PondCanvas
+import com.example.ui.theme.MutedMistText
+import com.example.ui.theme.PaleCyanGlow
+import com.example.ui.theme.PondCardBorder
+import com.example.ui.theme.PondCardSurface
+import com.example.ui.theme.SoftLotusPink
+import com.example.ui.theme.SoftMistText
+import com.example.ui.theme.WarmGoldAccent
+import com.example.viewmodel.CompletionResult
+import com.example.viewmodel.RippleGardenUiState
+
+@Composable
+fun GameScreen(
+    uiState: RippleGardenUiState,
+    simulation: PondSimulation,
+    frameTick: Long,
+    onPondTap: (Float, Float) -> Unit,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onReset: () -> Unit,
+    onHint: () -> Unit,
+    onTogglePause: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onNextLevel: () -> Unit,
+    onSelectFreePondTool: (FreePondTool) -> Unit,
+    onCycleFreePondTheme: () -> Unit
+) {
+    BackHandler {
+        if (uiState.isPaused) {
+            onTogglePause()
+        } else {
+            onBack()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 1. Full-bleed interactive pond
+        PondCanvas(
+            simulation = simulation,
+            frameTick = frameTick,
+            theme = uiState.activeTheme,
+            flowerStyle = uiState.settings.flowerStyle,
+            particleStyle = uiState.settings.particleStyle,
+            reducedMotion = uiState.settings.reducedMotion,
+            highContrast = uiState.settings.highContrast,
+            onPondTap = onPondTap,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 2. Minimal floating top HUD (never obscures core pond center)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                HudCircleButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.btn_back),
+                    testTag = "game_back_button",
+                    onClick = onBack
+                )
+
+                // Subtle center level pill
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = PondCardSurface.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, PondCardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val headerText = when (uiState.mode) {
+                            GameMode.PUZZLE -> "Pond ${uiState.activeLevelId}  •  ${uiState.activeLevelTitle}"
+                            GameMode.FREE_POND -> stringResource(R.string.btn_free_pond)
+                            GameMode.ENDLESS -> "Endless Stage ${uiState.endlessStage}"
+                        }
+                        Text(
+                            text = headerText,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SoftMistText
+                        )
+                        if (uiState.mode != GameMode.FREE_POND) {
+                            val subText = if (uiState.recommendedRipples > 0) {
+                                "Ripples ${uiState.rippleCount}  •  Guide ${uiState.recommendedRipples}"
+                            } else {
+                                "Ripples ${uiState.rippleCount}"
+                            }
+                            Text(
+                                text = subText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MutedMistText
+                            )
+                        }
+                    }
+                }
+
+                // Right quiet pause/settings button
+                HudCircleButton(
+                    icon = Icons.Rounded.Pause,
+                    contentDescription = stringResource(R.string.btn_pause),
+                    testTag = "game_pause_button",
+                    onClick = onTogglePause
+                )
+            }
+
+            // Secondary quiet action pills for Puzzle & Endless (Undo, Reset, Hint)
+            if (uiState.mode != GameMode.FREE_POND) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (uiState.canUndo) {
+                        HudCompactPill(
+                            icon = Icons.AutoMirrored.Rounded.Undo,
+                            label = stringResource(R.string.btn_undo),
+                            testTag = "game_undo_button",
+                            onClick = onUndo
+                        )
+                    }
+                    HudCompactPill(
+                        icon = Icons.Rounded.Refresh,
+                        label = stringResource(R.string.btn_reset),
+                        testTag = "game_reset_button",
+                        onClick = onReset
+                    )
+                    HudCompactPill(
+                        icon = Icons.Rounded.Lightbulb,
+                        label = stringResource(R.string.btn_hint),
+                        testTag = "game_hint_button",
+                        onClick = onHint
+                    )
+                }
+            }
+
+            // Subtle 3-step onboarding whisper (non-blocking)
+            AnimatedVisibility(
+                visible = uiState.onboardingStep in 1..3 && uiState.completion == null,
+                enter = fadeIn() + slideInVertically { -12 },
+                exit = fadeOut()
+            ) {
+                val prompt = when (uiState.onboardingStep) {
+                    1 -> stringResource(R.string.onboarding_step_1)
+                    2 -> stringResource(R.string.onboarding_step_2)
+                    else -> stringResource(R.string.onboarding_step_3)
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = PondCardSurface.copy(alpha = 0.84f),
+                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.45f)),
+                    modifier = Modifier.padding(top = 10.dp)
+                ) {
+                    Text(
+                        text = prompt,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SoftMistText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            // Gentle hint whisper
+            AnimatedVisibility(
+                visible = uiState.showHintBanner && uiState.onboardingStep == 0,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PondCardSurface.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.42f)),
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.hint_active_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SoftMistText,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        // 3. Free Pond bottom sandbox toolbar
+        if (uiState.mode == GameMode.FREE_POND) {
+            FreePondToolbar(
+                selectedTool = uiState.freePondTool,
+                onSelectTool = onSelectFreePondTool,
+                onCycleTheme = onCycleFreePondTheme,
+                onResetPond = onReset,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+            )
+        }
+
+        // 4. Pause overlay
+        AnimatedVisibility(
+            visible = uiState.isPaused,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            PauseOverlay(
+                title = uiState.activeLevelTitle,
+                onResume = onTogglePause,
+                onRestart = onReset,
+                onSettings = onOpenSettings,
+                onReturnGarden = onBack
+            )
+        }
+
+        // 5. Brief serene Level Completion overlay
+        AnimatedVisibility(
+            visible = uiState.completion != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val result = uiState.completion
+            if (result != null) {
+                CompletionOverlay(
+                    result = result,
+                    onNext = onNextLevel,
+                    onReplay = onReset,
+                    onReturnGarden = onBack
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = PondCardSurface.copy(alpha = 0.74f),
+        border = BorderStroke(1.dp, PondCardBorder),
+        modifier = Modifier.size(48.dp)
+    ) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(testTag)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = SoftMistText,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudCompactPill(
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = PondCardSurface.copy(alpha = 0.70f),
+        border = BorderStroke(1.dp, PondCardBorder),
+        modifier = Modifier
+            .height(40.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = PaleCyanGlow,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = SoftMistText
+            )
+        }
+    }
+}
+
+@Composable
+private fun FreePondToolbar(
+    selectedTool: FreePondTool,
+    onSelectTool: (FreePondTool) -> Unit,
+    onCycleTheme: () -> Unit,
+    onResetPond: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = PondCardSurface.copy(alpha = 0.86f),
+        border = BorderStroke(1.dp, PondCardBorder),
+        modifier = modifier.widthIn(max = 580.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SandboxToolChip(
+                icon = Icons.Rounded.WaterDrop,
+                label = stringResource(R.string.tool_ripple),
+                selected = selectedTool == FreePondTool.RIPPLE,
+                testTag = "sandbox_tool_ripple",
+                onClick = { onSelectTool(FreePondTool.RIPPLE) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.AutoAwesome,
+                label = stringResource(R.string.tool_seed),
+                selected = selectedTool == FreePondTool.SEED,
+                testTag = "sandbox_tool_seed",
+                onClick = { onSelectTool(FreePondTool.SEED) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.FilterVintage,
+                label = stringResource(R.string.tool_flower),
+                selected = selectedTool == FreePondTool.FLOWER,
+                testTag = "sandbox_tool_flower",
+                onClick = { onSelectTool(FreePondTool.FLOWER) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.Circle,
+                label = stringResource(R.string.tool_stone),
+                selected = selectedTool == FreePondTool.STONE,
+                testTag = "sandbox_tool_stone",
+                onClick = { onSelectTool(FreePondTool.STONE) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.Air,
+                label = stringResource(R.string.tool_current),
+                selected = selectedTool == FreePondTool.CURRENT,
+                testTag = "sandbox_tool_current",
+                onClick = { onSelectTool(FreePondTool.CURRENT) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.Spa,
+                label = stringResource(R.string.tool_glow_plant),
+                selected = selectedTool == FreePondTool.GLOW_PLANT,
+                testTag = "sandbox_tool_glow",
+                onClick = { onSelectTool(FreePondTool.GLOW_PLANT) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.Palette,
+                label = stringResource(R.string.tool_theme),
+                selected = false,
+                testTag = "sandbox_tool_theme",
+                onClick = onCycleTheme
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.Refresh,
+                label = stringResource(R.string.tool_clear),
+                selected = false,
+                testTag = "sandbox_tool_reset",
+                onClick = onResetPond
+            )
+        }
+    }
+}
+
+@Composable
+private fun SandboxToolChip(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) PaleCyanGlow.copy(alpha = 0.24f) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.72f)) else null,
+        modifier = Modifier
+            .height(48.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) PaleCyanGlow else MutedMistText,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) SoftMistText else MutedMistText
+            )
+        }
+    }
+}
+
+@Composable
+private fun PauseOverlay(
+    title: String,
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onSettings: () -> Unit,
+    onReturnGarden: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x9A061017)),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = PondCardSurface,
+            border = BorderStroke(1.dp, PondCardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp)
+                .widthIn(max = 360.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = SoftMistText,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Take a quiet breath whenever you wish.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedMistText,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = onResume,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("pause_resume_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PaleCyanGlow,
+                        contentColor = Color(0xFF0A242B)
+                    )
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.btn_resume))
+                }
+
+                OutlinedButton(
+                    onClick = onRestart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_restart_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, PondCardBorder)
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = SoftMistText)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.btn_reset), color = SoftMistText)
+                }
+
+                OutlinedButton(
+                    onClick = onSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_settings_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, PondCardBorder)
+                ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = SoftMistText)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.btn_settings), color = SoftMistText)
+                }
+
+                OutlinedButton(
+                    onClick = onReturnGarden,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("pause_return_button"),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, PondCardBorder)
+                ) {
+                    Text(stringResource(R.string.btn_return_garden), color = MutedMistText)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompletionOverlay(
+    result: CompletionResult,
+    onNext: () -> Unit,
+    onReplay: () -> Unit,
+    onReturnGarden: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0x78061017)),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(30.dp),
+            color = PondCardSurface,
+            border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.42f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(28.dp)
+                .widthIn(max = 360.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (result.isEndless) {
+                        stringResource(R.string.endless_complete_title)
+                    } else {
+                        stringResource(R.string.level_complete_title)
+                    },
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = SoftMistText,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (result.isEndless) {
+                        "Stage ${result.stageOrLevelNumber} complete  •  ${result.ripplesUsed} ripples"
+                    } else {
+                        "Pond ${result.stageOrLevelNumber}  •  ${result.ripplesUsed} ripples (guide ${result.recommendedRipples})"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedMistText,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Blooming petals reward row (1..3)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (i in 1..3) {
+                        val earned = i <= result.petalsEarned
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .background(
+                                    color = if (earned) WarmGoldAccent.copy(alpha = 0.22f) else Color(0x18FFFFFF),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFlorist,
+                                contentDescription = if (earned) "Earned petal $i" else "Optional petal $i",
+                                tint = if (earned) {
+                                    if (i == 2) SoftLotusPink else WarmGoldAccent
+                                } else {
+                                    Color(0x40FFFFFF)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                if (result.hasNextLevel) {
+                    Button(
+                        onClick = onNext,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("complete_next_button"),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PaleCyanGlow,
+                            contentColor = Color(0xFF0A242B)
+                        )
+                    ) {
+                        Text(
+                            text = if (result.isEndless) "Next Stage" else stringResource(R.string.btn_next_level),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onReplay,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("complete_replay_button"),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, PondCardBorder)
+                    ) {
+                        Text(stringResource(R.string.btn_replay), color = SoftMistText)
+                    }
+                    OutlinedButton(
+                        onClick = onReturnGarden,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("complete_garden_button"),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, PondCardBorder)
+                    ) {
+                        Text("Garden", color = MutedMistText)
+                    }
+                }
+            }
+        }
+    }
+}

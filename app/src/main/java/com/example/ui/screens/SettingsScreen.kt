@@ -1,0 +1,506 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.AudioMode
+import com.example.model.FlowerStyle
+import com.example.model.ParticleStyle
+import com.example.model.PondTheme
+import com.example.ui.theme.MutedMistText
+import com.example.ui.theme.PaleCyanGlow
+import com.example.ui.theme.PondCardBorder
+import com.example.ui.theme.PondCardSurface
+import com.example.ui.theme.SoftLotusPink
+import com.example.ui.theme.SoftMistText
+import com.example.ui.theme.WarmGoldAccent
+import com.example.viewmodel.RippleGardenUiState
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    uiState: RippleGardenUiState,
+    onBack: () -> Unit,
+    onAudioModeChange: (AudioMode) -> Unit,
+    onMusicVolumeChange: (Float) -> Unit,
+    onSfxVolumeChange: (Float) -> Unit,
+    onAmbientVolumeChange: (Float) -> Unit,
+    onHapticsChange: (Boolean) -> Unit,
+    onReducedMotionChange: (Boolean) -> Unit,
+    onHighContrastChange: (Boolean) -> Unit,
+    onBatterySaverChange: (Boolean) -> Unit,
+    onThemeChange: (PondTheme) -> Unit,
+    onFlowerStyleChange: (FlowerStyle) -> Unit,
+    onParticleStyleChange: (ParticleStyle) -> Unit,
+    onResetProgress: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    var showResetDialog by remember { mutableStateOf(false) }
+    val settings = uiState.settings
+    val totalPetals = uiState.progress.totalPetals
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF15303F), Color(0xFF0D202C), Color(0xFF07131B))
+                )
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = PondCardSurface,
+                    border = BorderStroke(1.dp, PondCardBorder),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("settings_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.btn_back),
+                            tint = SoftMistText
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Text(
+                    text = stringResource(R.string.settings_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = SoftMistText
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .weight(1f),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // 1. Audio Section
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_audio_section)) {
+                        Text(
+                            text = stringResource(R.string.settings_audio_mode),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AudioModeChip(
+                                label = stringResource(R.string.audio_mode_all),
+                                selected = settings.audioMode == AudioMode.MUSIC_AND_EFFECTS,
+                                testTag = "audio_mode_all",
+                                onClick = { onAudioModeChange(AudioMode.MUSIC_AND_EFFECTS) }
+                            )
+                            AudioModeChip(
+                                label = stringResource(R.string.audio_mode_ambient),
+                                selected = settings.audioMode == AudioMode.AMBIENT_ONLY,
+                                testTag = "audio_mode_ambient",
+                                onClick = { onAudioModeChange(AudioMode.AMBIENT_ONLY) }
+                            )
+                            AudioModeChip(
+                                label = stringResource(R.string.audio_mode_silent),
+                                selected = settings.audioMode == AudioMode.SILENT,
+                                testTag = "audio_mode_silent",
+                                onClick = { onAudioModeChange(AudioMode.SILENT) }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        VolumeRow(
+                            label = stringResource(R.string.settings_music_volume),
+                            value = settings.musicVolume,
+                            enabled = settings.audioMode == AudioMode.MUSIC_AND_EFFECTS,
+                            onValueChange = onMusicVolumeChange
+                        )
+                        VolumeRow(
+                            label = stringResource(R.string.settings_sfx_volume),
+                            value = settings.sfxVolume,
+                            enabled = settings.audioMode == AudioMode.MUSIC_AND_EFFECTS,
+                            onValueChange = onSfxVolumeChange
+                        )
+                        VolumeRow(
+                            label = stringResource(R.string.settings_ambient_volume),
+                            value = settings.ambientVolume,
+                            enabled = settings.audioMode != AudioMode.SILENT,
+                            onValueChange = onAmbientVolumeChange
+                        )
+                    }
+                }
+
+                // 2. Comfort & Accessibility
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_comfort_section)) {
+                        ToggleRow(
+                            title = stringResource(R.string.settings_haptics),
+                            subtitle = stringResource(R.string.settings_haptics_desc),
+                            checked = settings.hapticsEnabled,
+                            testTag = "toggle_haptics",
+                            onCheckedChange = onHapticsChange
+                        )
+                        ToggleRow(
+                            title = stringResource(R.string.settings_reduced_motion),
+                            subtitle = stringResource(R.string.settings_reduced_motion_desc),
+                            checked = settings.reducedMotion,
+                            testTag = "toggle_reduced_motion",
+                            onCheckedChange = onReducedMotionChange
+                        )
+                        ToggleRow(
+                            title = stringResource(R.string.settings_high_contrast),
+                            subtitle = stringResource(R.string.settings_high_contrast_desc),
+                            checked = settings.highContrast,
+                            testTag = "toggle_high_contrast",
+                            onCheckedChange = onHighContrastChange
+                        )
+                        ToggleRow(
+                            title = stringResource(R.string.settings_battery_saver),
+                            subtitle = stringResource(R.string.settings_battery_saver_desc),
+                            checked = settings.batterySaver30Fps,
+                            testTag = "toggle_battery_saver",
+                            onCheckedChange = onBatterySaverChange
+                        )
+                    }
+                }
+
+                // 3. Garden Customization (unlocked naturally with petals)
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_styles_section)) {
+                        Text(
+                            text = "Home Pond Atmosphere",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PondTheme.entries.forEach { theme ->
+                                StyleChip(
+                                    label = theme.displayName,
+                                    selected = settings.preferredTheme == theme,
+                                    locked = false,
+                                    onClick = { onThemeChange(theme) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Flower Blossom Design",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowerStyle.entries.forEach { style ->
+                                val locked = totalPetals < style.unlockPetalsRequired
+                                StyleChip(
+                                    label = if (locked) "${style.displayName} (${style.unlockPetalsRequired} petals)" else style.displayName,
+                                    selected = settings.flowerStyle == style,
+                                    locked = locked,
+                                    onClick = { onFlowerStyleChange(style) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Ambient Pond Particles",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ParticleStyle.entries.forEach { style ->
+                                val locked = totalPetals < style.unlockPetalsRequired
+                                StyleChip(
+                                    label = if (locked) "${style.displayName} (${style.unlockPetalsRequired} petals)" else style.displayName,
+                                    selected = settings.particleStyle == style,
+                                    locked = locked,
+                                    onClick = { onParticleStyleChange(style) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. Local Saved Progress
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_data_section)) {
+                        Text(
+                            text = "All progress and settings are stored safely on your device — no internet or account required.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { showResetDialog = true },
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, SoftLotusPink.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_reset_progress_button")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_reset_progress),
+                                color = SoftLotusPink
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            containerColor = Color(0xFF122836),
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_reset_confirm_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = SoftMistText
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.settings_reset_confirm_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedMistText
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetDialog = false
+                        onResetProgress()
+                    }
+                ) {
+                    Text(stringResource(R.string.btn_confirm_reset), color = SoftLotusPink)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(stringResource(R.string.btn_cancel), color = PaleCyanGlow)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = PondCardSurface.copy(alpha = 0.80f),
+        border = BorderStroke(1.dp, PondCardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = WarmGoldAccent
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun AudioModeChip(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+        modifier = Modifier.testTag(testTag),
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = PaleCyanGlow.copy(alpha = 0.24f),
+            selectedLabelColor = SoftMistText,
+            labelColor = MutedMistText
+        )
+    )
+}
+
+@Composable
+private fun StyleChip(
+    label: String,
+    selected: Boolean,
+    locked: Boolean,
+    onClick: () -> Unit
+) {
+    FilterChip(
+        selected = selected,
+        enabled = !locked,
+        onClick = onClick,
+        leadingIcon = if (locked) {
+            { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
+        } else {
+            null
+        },
+        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = PaleCyanGlow.copy(alpha = 0.24f),
+            selectedLabelColor = SoftMistText,
+            labelColor = MutedMistText
+        )
+    )
+}
+
+@Composable
+private fun VolumeRow(
+    label: String,
+    value: Float,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) SoftMistText else MutedMistText.copy(alpha = 0.45f)
+            )
+            Text(
+                text = "${(value * 100).toInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (enabled) PaleCyanGlow else MutedMistText.copy(alpha = 0.45f)
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            colors = SliderDefaults.colors(
+                thumbColor = PaleCyanGlow,
+                activeTrackColor = PaleCyanGlow.copy(alpha = 0.78f),
+                inactiveTrackColor = Color(0x30FFFFFF)
+            )
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = SoftMistText
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedMistText
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF0A242B),
+                checkedTrackColor = PaleCyanGlow
+            )
+        )
+    }
+}

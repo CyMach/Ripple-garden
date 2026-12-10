@@ -1,0 +1,6 @@
+{
+  "name": "Ripple Garden",
+  "description": "A serene offline interactive pond puzzle and sandbox game where gentle water ripples guide glowing seeds home to blooming flowers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

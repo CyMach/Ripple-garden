@@ -1,0 +1,76 @@
+<resources>
+    <string name="app_name">Ripple Garden</string>
+    <string name="tagline">Guide each little light home</string>
+
+    <!-- Navigation & Home -->
+    <string name="btn_continue">Continue</string>
+    <string name="btn_puzzle_garden">Puzzle Garden</string>
+    <string name="btn_free_pond">Free Pond</string>
+    <string name="btn_endless_garden">Endless Garden</string>
+    <string name="btn_settings">Settings</string>
+    <string name="btn_customize">Garden Styles</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_undo">Undo</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_hint">Hint</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_resume">Resume</string>
+    <string name="btn_next_level">Next Pond</string>
+    <string name="btn_replay">Replay</string>
+    <string name="btn_return_garden">Return to Garden</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_step_1">Guide each little light home.</string>
+    <string name="onboarding_step_2">Tap the water behind the seed to create a ripple.</string>
+    <string name="onboarding_step_3">Every ripple changes the path.</string>
+
+    <!-- Modes & Chapters -->
+    <string name="chapter_morning">Morning Pond</string>
+    <string name="chapter_twilight">Twilight Pond</string>
+    <string name="chapter_moonlit">Moonlit Pond</string>
+    <string name="level_label">Pond %1$d</string>
+    <string name="endless_stage_label">Stage %1$d</string>
+    <string name="ripples_count">Ripples: %1$d</string>
+    <string name="best_stage_label">Highest stage: %1$d</string>
+    <string name="level_complete_title">In Full Bloom</string>
+    <string name="endless_complete_title">Still Waters</string>
+    <string name="hint_active_message">Try a gentle ripple inside the glowing ring.</string>
+
+    <!-- Free Pond -->
+    <string name="free_pond_subtitle">Tap anywhere to create ripples</string>
+    <string name="tool_ripple">Ripple</string>
+    <string name="tool_seed">Seed</string>
+    <string name="tool_flower">Flower</string>
+    <string name="tool_stone">Stone</string>
+    <string name="tool_current">Current</string>
+    <string name="tool_glow_plant">Glow Plant</string>
+    <string name="tool_theme">Theme</string>
+    <string name="tool_clear">Reset Pond</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_audio_section">Soundscape</string>
+    <string name="settings_audio_mode">Audio Mode</string>
+    <string name="audio_mode_all">Music &amp; Effects</string>
+    <string name="audio_mode_ambient">Ambient Only</string>
+    <string name="audio_mode_silent">Silent</string>
+    <string name="settings_music_volume">Music Volume</string>
+    <string name="settings_sfx_volume">Water &amp; Chimes</string>
+    <string name="settings_ambient_volume">Pond Ambience</string>
+    <string name="settings_comfort_section">Comfort &amp; Accessibility</string>
+    <string name="settings_haptics">Gentle Haptics</string>
+    <string name="settings_haptics_desc">Subtle touch feedback on ripples and blooms</string>
+    <string name="settings_reduced_motion">Reduced Motion</string>
+    <string name="settings_reduced_motion_desc">Calms water shimmer and particle drift</string>
+    <string name="settings_high_contrast">High Contrast Symbols</string>
+    <string name="settings_high_contrast_desc">Adds distinct shapes to matching seeds and flowers</string>
+    <string name="settings_battery_saver">Battery Saver (30 FPS)</string>
+    <string name="settings_battery_saver_desc">Lower frame rate for extended quiet sessions</string>
+    <string name="settings_styles_section">Garden Appearance</string>
+    <string name="settings_data_section">Saved Progress</string>
+    <string name="settings_reset_progress">Reset Progress</string>
+    <string name="settings_reset_confirm_title">Reset Garden Progress?</string>
+    <string name="settings_reset_confirm_body">This will clear your completed ponds, petal records, and endless stage. Your settings will stay unchanged.</string>
+    <string name="btn_confirm_reset">Reset</string>
+    <string name="btn_cancel">Cancel</string>
+</resources>
