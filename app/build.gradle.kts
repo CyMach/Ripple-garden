@@ -16,9 +16,10 @@ android {
     applicationId = "com.aistudio.ripplegarden.qwrtxz"
     minSdk = 24
     targetSdk = 36
-    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-    val ciTag = System.getenv("GITHUB_REF_NAME")?.takeIf {
-      System.getenv("GITHUB_REF_TYPE") == "tag" && it.startsWith("v")
+    val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+    val ciRefType = providers.environmentVariable("GITHUB_REF_TYPE").orNull
+    val ciTag = providers.environmentVariable("GITHUB_REF_NAME").orNull?.takeIf {
+      ciRefType == "tag" && it.startsWith("v")
     }
     versionCode = if (ciRunNumber != null) ciRunNumber + 1 else 1
     versionName = when {

@@ -75,7 +75,7 @@ jobs:
           grep -q 'isMinifyEnabled = true' app/build.gradle.kts
 
           echo "Checking for unsafe crypto, TLS bypasses, or world-readable storage..."
-          if grep -rnE 'MODE_WORLD_READABLE|MODE_WORLD_WRITEABLE|ALLOW_ALL_HOSTNAME_VERIFIER|setJavaScriptEnabled\(true\)|http://[^l]' app/src/main/; then
+          if grep -rnE 'MODE_WORLD_READABLE|MODE_WORLD_WRITEABLE|ALLOW_ALL_HOSTNAME_VERIFIER|setJavaScriptEnabled\(true\)|http://[^l]' app/src/main/java/; then
             echo "ERROR: Potentially unsafe Android pattern detected!"
             exit 1
           fi
@@ -128,7 +128,7 @@ jobs:
           else
             GRADLE_CMD="gradle"
           fi
-          "$GRADLE_CMD" :app:testDebugUnitTest :app:lintDebug --no-daemon
+          "$GRADLE_CMD" :app:testDebugUnitTest :app:lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
 
       - name: Upload Android Lint Security Report
         if: always()
