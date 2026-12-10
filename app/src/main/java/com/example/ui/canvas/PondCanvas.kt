@@ -34,6 +34,7 @@ import com.example.engine.RippleEntity
 import com.example.engine.SeedEntity
 import com.example.engine.StoneEntity
 import com.example.model.FlowerStyle
+import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
 import com.example.ui.theme.PondVisualPalette
@@ -66,6 +67,7 @@ fun PondCanvas(
     theme: PondTheme,
     flowerStyle: FlowerStyle,
     particleStyle: ParticleStyle,
+    koiStyle: KoiStyle = KoiStyle.CLASSIC_POND,
     reducedMotion: Boolean,
     highContrast: Boolean,
     onPondTap: (pondX: Float, pondY: Float) -> Unit,
@@ -137,7 +139,7 @@ fun PondCanvas(
 
         // LAYER 2: Graceful underwater articulated koi + subtle aquatic depth veil
         for (koi in simulation.koiList) {
-            drawUnderwaterKoi(koi, theme, scale, scratchPath, ::toScreen)
+            drawUnderwaterKoi(koi, theme, koiStyle, scale, scratchPath, ::toScreen)
         }
         // Soft water-depth tint over koi & bed so surface objects read crisply
         drawRect(color = palette.waterMid.copy(alpha = 0.24f))
@@ -306,25 +308,37 @@ private fun DrawScope.drawSubmergedBedPebble(
 private fun DrawScope.drawUnderwaterKoi(
     koi: KoiEntity,
     theme: PondTheme,
+    koiStyle: KoiStyle,
     scale: Float,
     path: Path,
     toScreen: (Float, Float) -> Offset
 ) {
-    // Muted, painterly underwater koi colors that harmonize with each pond theme
-    val bodyColor = when (koi.variant % 3) {
-        0 -> if (theme == PondTheme.MOONLIT) Color(0xFF8CA8C4) else Color(0xFFE09F84)
-        1 -> if (theme == PondTheme.MOONLIT) Color(0xFFC8DDF0) else Color(0xFFE8CA8C)
-        else -> Color(0xFFBBD6DE)
-    }
-    val spotColor = when (koi.variant % 3) {
-        0 -> Color(0xFFD96B52)
-        1 -> Color(0xFFF5E6C8)
-        else -> Color(0xFF7B9EB2)
+    val (bodyColor, spotColor) = when (koiStyle) {
+        KoiStyle.CLASSIC_POND -> when (koi.variant % 3) {
+            0 -> (if (theme == PondTheme.MOONLIT) Color(0xFF8CA8C4) else Color(0xFFE09F84)) to Color(0xFFD96B52)
+            1 -> (if (theme == PondTheme.MOONLIT) Color(0xFFC8DDF0) else Color(0xFFE8CA8C)) to Color(0xFFF5E6C8)
+            else -> Color(0xFFBBD6DE) to Color(0xFF7B9EB2)
+        }
+        KoiStyle.IMPERIAL_CALICO -> when (koi.variant % 3) {
+            0 -> Color(0xFFFFF2F4) to Color(0xFFE6534B)
+            1 -> Color(0xFFFDF0E6) to Color(0xFF393E4A)
+            else -> Color(0xFFFFE4EC) to Color(0xFFE8736B)
+        }
+        KoiStyle.GOLDEN_MONARCH -> when (koi.variant % 3) {
+            0 -> Color(0xFFF4C563) to Color(0xFFD8792A)
+            1 -> Color(0xFFFBE29A) to Color(0xFFC98B2B)
+            else -> Color(0xFFE8A54B) to Color(0xFFFFF0C2)
+        }
+        KoiStyle.CELESTIAL_SILVER -> when (koi.variant % 3) {
+            0 -> Color(0xFFDCEEF8) to Color(0xFF8AC8DC)
+            1 -> Color(0xFFEAF7FA) to Color(0xFFA7DED5)
+            else -> Color(0xFFC5DCEB) to Color(0xFFFFFFFF)
+        }
     }
     val koiAlpha = when (theme) {
-        PondTheme.MORNING -> 0.34f
-        PondTheme.TWILIGHT -> 0.28f
-        PondTheme.MOONLIT -> 0.25f
+        PondTheme.MORNING, PondTheme.SAKURA_SPRING -> 0.36f
+        PondTheme.TWILIGHT, PondTheme.AUTUMN_MAPLE -> 0.31f
+        PondTheme.MOONLIT, PondTheme.WINTER_LANTERNS -> 0.28f
     }
 
     val n = koi.segmentCount

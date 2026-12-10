@@ -120,6 +120,7 @@ fun GameScreen(
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
+            koiStyle = uiState.settings.koiStyle,
             reducedMotion = uiState.settings.reducedMotion,
             highContrast = uiState.settings.highContrast,
             onPondTap = onPondTap,
@@ -724,12 +725,16 @@ private fun CompletionOverlay(
                             .testTag("complete_next_button"),
                         shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = PaleCyanGlow,
+                            containerColor = if (result.nextRequiresUnlock) WarmGoldAccent else PaleCyanGlow,
                             contentColor = Color(0xFF0A242B)
                         )
                     ) {
                         Text(
-                            text = if (result.isEndless) "Next Stage" else stringResource(R.string.btn_next_level),
+                            text = when {
+                                result.nextRequiresUnlock -> "Unlock Twilight Pond & More"
+                                result.isEndless -> "Next Stage"
+                                else -> stringResource(R.string.btn_next_level)
+                            },
                             style = MaterialTheme.typography.titleMedium
                         )
                     }

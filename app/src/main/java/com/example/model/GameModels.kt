@@ -14,23 +14,57 @@ enum class GameMode {
 enum class PondTheme(
     val displayName: String,
     val subtitle: String,
-    val unlockPetalsRequired: Int
+    val unlockPetalsRequired: Int = 0,
+    val requiredProduct: StoreProduct? = null
 ) {
     MORNING(
         displayName = "Morning Pond",
-        subtitle = "Warm sunrise, sage teal & soft gold",
-        unlockPetalsRequired = 0
+        subtitle = "Warm sunrise, sage teal & soft gold"
     ),
     TWILIGHT(
         displayName = "Twilight Pond",
-        subtitle = "Muted lavender, pale cyan & dusk indigo",
-        unlockPetalsRequired = 0
+        subtitle = "Muted lavender, pale cyan & dusk indigo"
     ),
     MOONLIT(
         displayName = "Moonlit Pond",
-        subtitle = "Deep midnight navy, silver & luminous bloom",
-        unlockPetalsRequired = 0
+        subtitle = "Deep midnight navy, silver & luminous bloom"
+    ),
+    SAKURA_SPRING(
+        displayName = "Sakura Spring",
+        subtitle = "Misty jade water & cherry blossom mist",
+        requiredProduct = StoreProduct.SAKURA_SPRING_PACK
+    ),
+    AUTUMN_MAPLE(
+        displayName = "Autumn Maple",
+        subtitle = "Warm amber sunset & cedar-gold ripples",
+        requiredProduct = StoreProduct.AUTUMN_MAPLE_PACK
+    ),
+    WINTER_LANTERNS(
+        displayName = "Winter Lanterns",
+        subtitle = "Frosted indigo water & lantern glow",
+        requiredProduct = StoreProduct.WINTER_LANTERNS_PACK
     )
+}
+
+enum class KoiStyle(
+    val displayName: String,
+    val requiredProduct: StoreProduct? = null
+) {
+    CLASSIC_POND("Classic Pond"),
+    IMPERIAL_CALICO("Imperial Calico", StoreProduct.SAKURA_SPRING_PACK),
+    GOLDEN_MONARCH("Golden Monarch", StoreProduct.AUTUMN_MAPLE_PACK),
+    CELESTIAL_SILVER("Celestial Silver", StoreProduct.WINTER_LANTERNS_PACK)
+}
+
+enum class SoundscapeStyle(
+    val displayName: String,
+    val subtitle: String,
+    val requiredProduct: StoreProduct? = null
+) {
+    TRANQUIL_POND("Tranquil Pond", "Soft brook & warm harmonic pads"),
+    SPRING_RAIN("Spring Rain", "Gentle rain droplets & crystal bells", StoreProduct.SAKURA_SPRING_PACK),
+    BAMBOO_CHIMES("Bamboo Chimes", "Breezy pond & woody bamboo chimes", StoreProduct.AUTUMN_MAPLE_PACK),
+    FROST_HARP("Frost Harp", "Crisp winter shimmer & glass harp", StoreProduct.WINTER_LANTERNS_PACK)
 }
 
 enum class FlowerStyle(
@@ -159,7 +193,9 @@ data class UserSettings(
     val batterySaver30Fps: Boolean = false,
     val preferredTheme: PondTheme = PondTheme.TWILIGHT,
     val flowerStyle: FlowerStyle = FlowerStyle.LOTUS,
-    val particleStyle: ParticleStyle = ParticleStyle.FIREFLIES
+    val particleStyle: ParticleStyle = ParticleStyle.FIREFLIES,
+    val koiStyle: KoiStyle = KoiStyle.CLASSIC_POND,
+    val soundscapeStyle: SoundscapeStyle = SoundscapeStyle.TRANQUIL_POND
 )
 
 @Immutable

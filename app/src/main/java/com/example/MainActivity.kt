@@ -1,5 +1,8 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -21,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LevelSelectScreen
+import com.example.ui.screens.SanctuaryStoreScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.RippleGardenTheme
 import com.example.viewmodel.AppScreen
@@ -41,6 +46,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun Context.findActivity(): Activity? {
+    var ctx: Context? = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
+}
+
 @Composable
 fun RippleGardenApp(
     viewModel: RippleGardenViewModel = viewModel()
@@ -48,8 +62,8 @@ fun RippleGardenApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val frameTick by viewModel.frameTick.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = LocalContext.current.findActivity()
 
-    // Pause simulation and soundscape cleanly on backgrounding / screen lock
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -62,7 +76,6 @@ fun RippleGardenApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 60 FPS / 30 FPS Battery-Saver frame loop synced to choreographer vsync
     val batterySaver = uiState.settings.batterySaver30Fps
     LaunchedEffect(batterySaver) {
         var lastNanos = 0L
@@ -99,6 +112,7 @@ fun RippleGardenApp(
                 onOpenPuzzleGarden = viewModel::openLevelSelect,
                 onOpenFreePond = viewModel::startFreePond,
                 onOpenEndlessGarden = { viewModel.startEndlessGarden() },
+                onOpenStore = { viewModel.openStore(AppScreen.HOME) },
                 onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
                 onCycleTheme = viewModel::cycleHomeTheme
             )
@@ -106,7 +120,8 @@ fun RippleGardenApp(
             AppScreen.LEVEL_SELECT -> LevelSelectScreen(
                 uiState = uiState,
                 onBack = viewModel::navigateHome,
-                onSelectLevel = viewModel::startPuzzleLevel
+                onSelectLevel = viewModel::startPuzzleLevel,
+                onOpenStore = { viewModel.openStore(AppScreen.LEVEL_SELECT) }
             )
 
             AppScreen.GAME -> GameScreen(
@@ -140,7 +155,20 @@ fun RippleGardenApp(
                 onThemeChange = viewModel::setPreferredTheme,
                 onFlowerStyleChange = viewModel::setFlowerStyle,
                 onParticleStyleChange = viewModel::setParticleStyle,
-                onResetProgress = viewModel::resetProgress
+                onKoiStyleChange = viewModel::setKoiStyle,
+                onSoundscapeStyleChange = viewModel::setSoundscapeStyle,
+                onOpenStore = { viewModel.openStore(AppScreen.SETTINGS) },
+                onResetProgress = viewModel::resetProgress,
+                onToggleDebugPreviewProduct = viewModel::toggleDebugPreviewProduct,
+                onClearDebugPreviewProducts = viewModel::clearDebugPreviewProducts
+            )
+
+            AppScreen.STORE -> SanctuaryStoreScreen(
+                uiState = uiState,
+                onBack = viewModel::closeStore,
+                onPurchase = { product -> viewModel.purchaseProduct(activity, product) },
+                onRestorePurchases = viewModel::restorePurchases,
+                onDismissMessage = viewModel::dismissBillingMessage
             )
         }
     }

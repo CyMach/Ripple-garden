@@ -83,15 +83,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
+            VERSION_NAME="${TAG#v}"
             TITLE="Ripple Garden ${TAG}"
           else
             TAG="latest"
-            TITLE="Ripple Garden (Latest Build)"
+            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+            TITLE="Ripple Garden v${VERSION_NAME} (Latest Build)"
           fi
 
-          NOTES="Installable Android APK for **Ripple Garden** built from commit \`${GITHUB_SHA::7}\`."
+          NOTES="Installable Android APK for **Ripple Garden** (\`v${VERSION_NAME}\`, versionCode \`${VERSION_CODE}\`) built from commit \`${GITHUB_SHA::7}\`."
 
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" RippleGarden.apk --clobber

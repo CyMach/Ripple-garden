@@ -97,6 +97,60 @@ fun pondPaletteFor(theme: PondTheme): PondVisualPalette = when (theme) {
         glowPlantCore = Color(0xFFBAEBF5),
         moteColor = Color(0xFFE6F3FF)
     )
+
+    PondTheme.SAKURA_SPRING -> PondVisualPalette(
+        waterTop = Color(0xFF28555C),
+        waterMid = Color(0xFF1C3F4A),
+        waterDeep = Color(0xFF122833),
+        atmosphericGlow = Color(0x42F9C4D6),
+        causticHighlight = Color(0x20FCE4EC),
+        rippleColor = Color(0xFFFADCE7),
+        stoneDark = Color(0xFF3F464F),
+        stoneMid = Color(0xFF606872),
+        stoneHighlight = Color(0xFF99A1AA),
+        lilyPadBase = Color(0xFF467D6A),
+        lilyPadVein = Color(0xFF79B39B),
+        leafTints = listOf(Color(0xFFF6C2D4), Color(0xFFFBE0EA), Color(0xFFE59BB6)),
+        currentTint = Color(0x6AFAD2E1),
+        glowPlantCore = Color(0xFFFFDCE8),
+        moteColor = Color(0xFFFFD6E5)
+    )
+
+    PondTheme.AUTUMN_MAPLE -> PondVisualPalette(
+        waterTop = Color(0xFF3C3536),
+        waterMid = Color(0xFF28262E),
+        waterDeep = Color(0xFF171620),
+        atmosphericGlow = Color(0x44F4B06D),
+        causticHighlight = Color(0x1FFDE0B6),
+        rippleColor = Color(0xFFF6D7A8),
+        stoneDark = Color(0xFF3A302C),
+        stoneMid = Color(0xFF5C4B43),
+        stoneHighlight = Color(0xFF917A6D),
+        lilyPadBase = Color(0xFF5C583B),
+        lilyPadVein = Color(0xFF8E8255),
+        leafTints = listOf(Color(0xFFD96E4B), Color(0xFFE8A452), Color(0xFFB5493E)),
+        currentTint = Color(0x6AF3CA8F),
+        glowPlantCore = Color(0xFFFFD48C),
+        moteColor = Color(0xFFFFD99B)
+    )
+
+    PondTheme.WINTER_LANTERNS -> PondVisualPalette(
+        waterTop = Color(0xFF192B3F),
+        waterMid = Color(0xFF101E2F),
+        waterDeep = Color(0xFF08111E),
+        atmosphericGlow = Color(0x3AF7CA82),
+        causticHighlight = Color(0x20DCEFF8),
+        rippleColor = Color(0xFFDFF3FC),
+        stoneDark = Color(0xFF283444),
+        stoneMid = Color(0xFF43556B),
+        stoneHighlight = Color(0xFF869EB5),
+        lilyPadBase = Color(0xFF294A57),
+        lilyPadVein = Color(0xFF5E8999),
+        leafTints = listOf(Color(0xFFA7C6D8), Color(0xFFD6E8F2), Color(0xFF7B9EB5)),
+        currentTint = Color(0x6CD3EEFA),
+        glowPlantCore = Color(0xFFFFDE9E),
+        moteColor = Color(0xFFF0F8FF)
+    )
 }
 
 fun seedPaletteFor(color: SeedColor): SeedVisualPalette = when (color) {

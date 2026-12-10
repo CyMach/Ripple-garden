@@ -9,12 +9,17 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import com.example.model.AudioMode
+import com.example.model.Entitlements
 import com.example.model.FlowerStyle
 import com.example.model.GameProgress
+import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
+import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -27,7 +32,7 @@ private val Context.rippleGardenDataStore: DataStore<Preferences> by preferences
 
 /**
  * Offline-first local persistence backed by Jetpack DataStore Preferences.
- * Safely handles missing or corrupted entries with sensible defaults.
+ * Persists puzzle progress, settings, seasonal customizations, and verified Google Play entitlements.
  */
 class GameRepository(private val context: Context) {
 
@@ -37,6 +42,9 @@ class GameRepository(private val context: Context) {
         val HIGHEST_ENDLESS = intPreferencesKey("highest_endless_stage_v1")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done_v1")
         val FREE_POND_THEME = stringPreferencesKey("free_pond_theme_v1")
+
+        val OWNED_PRODUCTS = stringSetPreferencesKey("owned_store_products_v1")
+        val DEBUG_PREVIEW_PRODUCTS = stringSetPreferencesKey("debug_preview_products_v1")
 
         val AUDIO_MODE = stringPreferencesKey("audio_mode_v1")
         val MUSIC_VOL = floatPreferencesKey("music_vol_v1")
@@ -49,6 +57,8 @@ class GameRepository(private val context: Context) {
         val PREFERRED_THEME = stringPreferencesKey("preferred_theme_v1")
         val FLOWER_STYLE = stringPreferencesKey("flower_style_v1")
         val PARTICLE_STYLE = stringPreferencesKey("particle_style_v1")
+        val KOI_STYLE = stringPreferencesKey("koi_style_v1")
+        val SOUNDSCAPE_STYLE = stringPreferencesKey("soundscape_style_v1")
     }
 
     private val safeData: Flow<Preferences> = context.rippleGardenDataStore.data
@@ -66,6 +76,16 @@ class GameRepository(private val context: Context) {
         )
     }
 
+    val entitlementsFlow: Flow<Entitlements> = safeData.map { prefs ->
+        val verified = prefs[Keys.OWNED_PRODUCTS] ?: emptySet()
+        val debugPreview = if (BuildConfig.DEBUG) prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet() else emptySet()
+        Entitlements(ownedProductIds = verified + debugPreview)
+    }
+
+    val debugPreviewProductsFlow: Flow<Set<String>> = safeData.map { prefs ->
+        if (BuildConfig.DEBUG) prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet() else emptySet()
+    }
+
     val settingsFlow: Flow<UserSettings> = safeData.map { prefs ->
         UserSettings(
             audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
@@ -78,8 +98,33 @@ class GameRepository(private val context: Context) {
             batterySaver30Fps = prefs[Keys.BATTERY_SAVER] ?: false,
             preferredTheme = parseEnum(prefs[Keys.PREFERRED_THEME], PondTheme.TWILIGHT),
             flowerStyle = parseEnum(prefs[Keys.FLOWER_STYLE], FlowerStyle.LOTUS),
-            particleStyle = parseEnum(prefs[Keys.PARTICLE_STYLE], ParticleStyle.FIREFLIES)
+            particleStyle = parseEnum(prefs[Keys.PARTICLE_STYLE], ParticleStyle.FIREFLIES),
+            koiStyle = parseEnum(prefs[Keys.KOI_STYLE], KoiStyle.CLASSIC_POND),
+            soundscapeStyle = parseEnum(prefs[Keys.SOUNDSCAPE_STYLE], SoundscapeStyle.TRANQUIL_POND)
         )
+    }
+
+    suspend fun recordVerifiedPurchases(productIds: Set<String>) {
+        if (productIds.isEmpty()) return
+        context.rippleGardenDataStore.edit { prefs ->
+            val merged = (prefs[Keys.OWNED_PRODUCTS] ?: emptySet()) + productIds
+            prefs[Keys.OWNED_PRODUCTS] = merged
+        }
+    }
+
+    suspend fun setDebugPreviewProduct(productId: String, enabled: Boolean) {
+        if (!BuildConfig.DEBUG) return
+        context.rippleGardenDataStore.edit { prefs ->
+            val current = prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet()
+            prefs[Keys.DEBUG_PREVIEW_PRODUCTS] = if (enabled) current + productId else current - productId
+        }
+    }
+
+    suspend fun clearDebugPreviewProducts() {
+        if (!BuildConfig.DEBUG) return
+        context.rippleGardenDataStore.edit { prefs ->
+            prefs.remove(Keys.DEBUG_PREVIEW_PRODUCTS)
+        }
     }
 
     suspend fun recordLevelCompletion(levelId: Int, petalsEarned: Int) {
@@ -139,7 +184,9 @@ class GameRepository(private val context: Context) {
                 batterySaver30Fps = prefs[Keys.BATTERY_SAVER] ?: false,
                 preferredTheme = parseEnum(prefs[Keys.PREFERRED_THEME], PondTheme.TWILIGHT),
                 flowerStyle = parseEnum(prefs[Keys.FLOWER_STYLE], FlowerStyle.LOTUS),
-                particleStyle = parseEnum(prefs[Keys.PARTICLE_STYLE], ParticleStyle.FIREFLIES)
+                particleStyle = parseEnum(prefs[Keys.PARTICLE_STYLE], ParticleStyle.FIREFLIES),
+                koiStyle = parseEnum(prefs[Keys.KOI_STYLE], KoiStyle.CLASSIC_POND),
+                soundscapeStyle = parseEnum(prefs[Keys.SOUNDSCAPE_STYLE], SoundscapeStyle.TRANQUIL_POND)
             )
             val updated = transform(current)
             prefs[Keys.AUDIO_MODE] = updated.audioMode.name
@@ -153,9 +200,14 @@ class GameRepository(private val context: Context) {
             prefs[Keys.PREFERRED_THEME] = updated.preferredTheme.name
             prefs[Keys.FLOWER_STYLE] = updated.flowerStyle.name
             prefs[Keys.PARTICLE_STYLE] = updated.particleStyle.name
+            prefs[Keys.KOI_STYLE] = updated.koiStyle.name
+            prefs[Keys.SOUNDSCAPE_STYLE] = updated.soundscapeStyle.name
         }
     }
 
+    /**
+     * Resets puzzle progress only — purchased Google Play entitlements and settings are always preserved.
+     */
     suspend fun resetProgressOnly() {
         context.rippleGardenDataStore.edit { prefs ->
             prefs.remove(Keys.COMPLETED_LEVELS)

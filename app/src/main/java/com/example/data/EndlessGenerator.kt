@@ -26,7 +26,8 @@ object EndlessGenerator {
     fun generateStage(stageNumber: Int): LevelDefinition {
         val safeStage = stageNumber.coerceAtLeast(1)
         val rng = Random(safeStage * 7919 + 104729)
-        val theme = PondTheme.entries[(safeStage - 1) % PondTheme.entries.size]
+        val baseThemes = listOf(PondTheme.MORNING, PondTheme.TWILIGHT, PondTheme.MOONLIT)
+        val theme = baseThemes[(safeStage - 1) % baseThemes.size]
 
         val seedCount = when {
             safeStage <= 2 -> 1

@@ -57,7 +57,8 @@ import com.example.viewmodel.RippleGardenUiState
 fun LevelSelectScreen(
     uiState: RippleGardenUiState,
     onBack: () -> Unit,
-    onSelectLevel: (Int) -> Unit
+    onSelectLevel: (Int) -> Unit,
+    onOpenStore: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
@@ -161,6 +162,7 @@ fun LevelSelectScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 chapters.forEach { (theme, levels, accent) ->
+                    val requiresFullUnlock = theme != PondTheme.MORNING && !uiState.entitlements.hasFullGarden
                     item(key = theme.name) {
                         ChapterSection(
                             theme = theme,
@@ -168,7 +170,9 @@ fun LevelSelectScreen(
                             accent = accent,
                             completedMap = uiState.progress.completedLevels,
                             highestUnlocked = uiState.progress.highestUnlockedLevel,
-                            onSelectLevel = onSelectLevel
+                            requiresFullUnlock = requiresFullUnlock,
+                            onSelectLevel = onSelectLevel,
+                            onUnlockChapter = onOpenStore
                         )
                     }
                 }
@@ -184,12 +188,14 @@ private fun ChapterSection(
     accent: Color,
     completedMap: Map<Int, Int>,
     highestUnlocked: Int,
-    onSelectLevel: (Int) -> Unit
+    requiresFullUnlock: Boolean,
+    onSelectLevel: (Int) -> Unit,
+    onUnlockChapter: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(26.dp),
         color = PondCardSurface.copy(alpha = 0.78f),
-        border = BorderStroke(1.dp, PondCardBorder)
+        border = BorderStroke(1.dp, if (requiresFullUnlock) accent.copy(alpha = 0.35f) else PondCardBorder)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
@@ -197,7 +203,7 @@ private fun ChapterSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = theme.displayName,
                         style = MaterialTheme.typography.headlineSmall,
@@ -209,17 +215,43 @@ private fun ChapterSection(
                         color = MutedMistText
                     )
                 }
-                val chapterPetals = levels.sumOf { completedMap[it.id] ?: 0 }
-                Text(
-                    text = "$chapterPetals / ${levels.size * 3}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent
-                )
+                if (requiresFullUnlock) {
+                    Surface(
+                        onClick = onUnlockChapter,
+                        shape = CircleShape,
+                        color = WarmGoldAccent.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.50f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = WarmGoldAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Unlock",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = WarmGoldAccent
+                            )
+                        }
+                    }
+                } else {
+                    val chapterPetals = levels.sumOf { completedMap[it.id] ?: 0 }
+                    Text(
+                        text = "$chapterPetals / ${levels.size * 3}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Two neat rows of 5 ponds each
             val rows = levels.chunked(5)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { rowLevels ->
@@ -229,14 +261,18 @@ private fun ChapterSection(
                     ) {
                         rowLevels.forEach { level ->
                             val petals = completedMap[level.id] ?: 0
-                            // Keep early chapters welcoming: allow playing up to highestUnlocked + first level of each chapter
-                            val isUnlocked = level.id <= highestUnlocked || level.id == 1 || level.id == 11 || level.id == 21
+                            val progressionUnlocked = level.id <= highestUnlocked || level.id == 1 || level.id == 11 || level.id == 21
+                            val isPlayable = !requiresFullUnlock && progressionUnlocked
                             LevelTile(
                                 levelId = level.id,
                                 petals = petals,
-                                unlocked = isUnlocked,
+                                unlocked = isPlayable,
                                 accent = accent,
-                                onClick = { if (isUnlocked) onSelectLevel(level.id) },
+                                onClick = {
+                                    if (requiresFullUnlock) onUnlockChapter()
+                                    else if (isPlayable) onSelectLevel(level.id)
+                                },
+                                forceClickable = requiresFullUnlock,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -254,11 +290,12 @@ private fun LevelTile(
     unlocked: Boolean,
     accent: Color,
     onClick: () -> Unit,
+    forceClickable: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
         onClick = onClick,
-        enabled = unlocked,
+        enabled = unlocked || forceClickable,
         shape = RoundedCornerShape(16.dp),
         color = when {
             petals > 0 -> accent.copy(alpha = 0.16f)

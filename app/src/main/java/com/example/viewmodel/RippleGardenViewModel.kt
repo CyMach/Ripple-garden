@@ -1,22 +1,30 @@
 package com.example.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.audio.HapticFeedbackHelper
 import com.example.audio.PondAudioEngine
+import com.example.billing.PlayBillingManager
 import com.example.data.EndlessGenerator
 import com.example.data.GameRepository
 import com.example.data.LevelCatalog
 import com.example.engine.PondSimulation
 import com.example.model.AudioMode
+import com.example.model.BillingUiState
+import com.example.model.Entitlements
 import com.example.model.FlowerStyle
 import com.example.model.FreePondTool
 import com.example.model.GameMode
 import com.example.model.GameProgress
+import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
 import com.example.model.SimulationEvent
+import com.example.model.SoundscapeStyle
+import com.example.model.StoreProduct
 import com.example.model.UserSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +36,8 @@ enum class AppScreen {
     HOME,
     LEVEL_SELECT,
     GAME,
-    SETTINGS
+    SETTINGS,
+    STORE
 }
 
 data class CompletionResult(
@@ -37,12 +46,14 @@ data class CompletionResult(
     val petalsEarned: Int,
     val isEndless: Boolean,
     val stageOrLevelNumber: Int,
-    val hasNextLevel: Boolean
+    val hasNextLevel: Boolean,
+    val nextRequiresUnlock: Boolean = false
 )
 
 data class RippleGardenUiState(
     val screen: AppScreen = AppScreen.HOME,
     val returnScreenFromSettings: AppScreen = AppScreen.HOME,
+    val returnScreenFromStore: AppScreen = AppScreen.HOME,
     val mode: GameMode = GameMode.PUZZLE,
     val activeTheme: PondTheme = PondTheme.TWILIGHT,
     val activeLevelId: Int = 1,
@@ -53,11 +64,14 @@ data class RippleGardenUiState(
     val canUndo: Boolean = false,
     val isPaused: Boolean = false,
     val freePondTool: FreePondTool = FreePondTool.RIPPLE,
-    val onboardingStep: Int = 0, // 0=hidden, 1..3 active
+    val onboardingStep: Int = 0,
     val showHintBanner: Boolean = false,
     val completion: CompletionResult? = null,
     val progress: GameProgress = GameProgress(),
-    val settings: UserSettings = UserSettings()
+    val settings: UserSettings = UserSettings(),
+    val entitlements: Entitlements = Entitlements(),
+    val billing: BillingUiState = BillingUiState(),
+    val debugPreviewProductIds: Set<String> = emptySet()
 )
 
 class RippleGardenViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,6 +80,13 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     val simulation = PondSimulation()
     private val audioEngine = PondAudioEngine()
     private val haptics = HapticFeedbackHelper(application.applicationContext)
+    private val billingManager = PlayBillingManager(
+        context = application.applicationContext,
+        scope = viewModelScope,
+        onPurchasesVerified = { productIds ->
+            repository.recordVerifiedPurchases(productIds)
+        }
+    )
 
     private val _uiState = MutableStateFlow(RippleGardenUiState())
     val uiState: StateFlow<RippleGardenUiState> = _uiState.asStateFlow()
@@ -79,6 +100,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     init {
         simulation.loadHomeBackdropPond()
         audioEngine.start()
+        billingManager.startConnection()
 
         viewModelScope.launch {
             repository.progressFlow.collect { progress ->
@@ -102,6 +124,28 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 }
             }
         }
+
+        viewModelScope.launch {
+            repository.entitlementsFlow.collect { entitlements ->
+                _uiState.update { state ->
+                    state.copy(entitlements = entitlements)
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            billingManager.billingState.collect { billing ->
+                _uiState.update { it.copy(billing = billing) }
+            }
+        }
+
+        if (BuildConfig.DEBUG) {
+            viewModelScope.launch {
+                repository.debugPreviewProductsFlow.collect { previewIds ->
+                    _uiState.update { it.copy(debugPreviewProductIds = previewIds) }
+                }
+            }
+        }
     }
 
     fun onLifecyclePaused() {
@@ -112,18 +156,22 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     fun onLifecycleResumed() {
         appInBackground = false
         audioEngine.setPaused(false)
+        billingManager.refreshPurchases()
     }
 
     fun stepSimulation(dtSeconds: Float) {
         val state = _uiState.value
-        if (appInBackground || state.isPaused || state.screen == AppScreen.SETTINGS || state.screen == AppScreen.LEVEL_SELECT) {
+        if (appInBackground || state.isPaused ||
+            state.screen == AppScreen.SETTINGS ||
+            state.screen == AppScreen.LEVEL_SELECT ||
+            state.screen == AppScreen.STORE
+        ) {
             return
         }
 
         val events = simulation.step(dtSeconds, reducedMotion = state.settings.reducedMotion)
         _frameTick.value = _frameTick.value + 1L
 
-        // Gentle auto-progression from onboarding step 1 -> step 2
         if (state.screen == AppScreen.GAME && state.onboardingStep == 1) {
             onboardingTimer += dtSeconds
             if (onboardingTimer >= 2.2f) {
@@ -179,6 +227,9 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     repository.markOnboardingCompleted()
                 }
             }
+            val nextId = levelId + 1
+            val hasNext = levelId < LevelCatalog.levels.size
+            val nextRequiresUnlock = hasNext && !state.entitlements.isLevelUnlockedByPurchase(nextId)
             _uiState.update {
                 it.copy(
                     onboardingStep = 0,
@@ -189,7 +240,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         petalsEarned = petalsEarned,
                         isEndless = false,
                         stageOrLevelNumber = levelId,
-                        hasNextLevel = levelId < LevelCatalog.levels.size
+                        hasNextLevel = hasNext,
+                        nextRequiresUnlock = nextRequiresUnlock
                     )
                 )
             }
@@ -207,7 +259,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         petalsEarned = petalsEarned,
                         isEndless = true,
                         stageOrLevelNumber = stage,
-                        hasNextLevel = true
+                        hasNextLevel = true,
+                        nextRequiresUnlock = false
                     )
                 )
             }
@@ -259,12 +312,43 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(screen = target) }
     }
 
+    fun openStore(fromScreen: AppScreen = _uiState.value.screen) {
+        audioEngine.playUiTap()
+        billingManager.clearStatusMessage()
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.STORE,
+                returnScreenFromStore = if (fromScreen == AppScreen.STORE) AppScreen.HOME else fromScreen,
+                isPaused = false
+            )
+        }
+    }
+
+    fun closeStore() {
+        audioEngine.playUiTap()
+        billingManager.clearStatusMessage()
+        val target = _uiState.value.returnScreenFromStore
+        _uiState.update { it.copy(screen = target) }
+    }
+
     fun continueJourney() {
-        val levelToStart = _uiState.value.progress.currentLevel.coerceIn(1, LevelCatalog.levels.size)
-        startPuzzleLevel(levelToStart)
+        val state = _uiState.value
+        val maxFree = Entitlements.FREE_PUZZLE_CHAPTER_MAX_LEVEL
+        val targetLevel = state.progress.currentLevel.coerceIn(1, LevelCatalog.levels.size)
+        if (!state.entitlements.isLevelUnlockedByPurchase(targetLevel)) {
+            startPuzzleLevel(maxFree)
+        } else {
+            startPuzzleLevel(targetLevel)
+        }
     }
 
     fun startPuzzleLevel(levelId: Int) {
+        val state = _uiState.value
+        if (!state.entitlements.isLevelUnlockedByPurchase(levelId)) {
+            openStore(state.screen)
+            return
+        }
+
         audioEngine.playUiTap()
         val def = LevelCatalog.getLevel(levelId)
         simulation.loadLevel(def, GameMode.PUZZLE)
@@ -272,7 +356,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             repository.setCurrentLevel(def.id)
         }
 
-        val startOnboarding = def.id == 1 && !_uiState.value.progress.onboardingCompleted
+        val startOnboarding = def.id == 1 && !state.progress.onboardingCompleted
         onboardingTimer = 0f
 
         _uiState.update {
@@ -297,10 +381,15 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         audioEngine.playUiTap()
         simulation.loadFreePond()
         _uiState.update {
+            val chosenTheme = if (it.entitlements.isThemeOwned(it.progress.freePondTheme)) {
+                it.progress.freePondTheme
+            } else {
+                PondTheme.MORNING
+            }
             it.copy(
                 screen = AppScreen.GAME,
                 mode = GameMode.FREE_POND,
-                activeTheme = it.progress.freePondTheme,
+                activeTheme = chosenTheme,
                 activeLevelTitle = "Free Pond",
                 rippleCount = 0,
                 recommendedRipples = 0,
@@ -315,6 +404,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun startEndlessGarden(stage: Int = (_uiState.value.progress.highestEndlessStage + 1).coerceAtLeast(1)) {
+        val state = _uiState.value
+        if (!state.entitlements.hasFullGarden) {
+            openStore(state.screen)
+            return
+        }
+
         audioEngine.playUiTap()
         val def = EndlessGenerator.generateStage(stage)
         simulation.loadLevel(def, GameMode.ENDLESS)
@@ -332,6 +427,56 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = 0
+            )
+        }
+    }
+
+    // ==================== STORE / BILLING ====================
+
+    fun purchaseProduct(activity: Activity?, product: StoreProduct) {
+        audioEngine.playUiTap()
+        if (activity == null) return
+        billingManager.launchPurchase(activity, product)
+    }
+
+    fun restorePurchases() {
+        audioEngine.playUiTap()
+        billingManager.restorePurchases()
+    }
+
+    fun dismissBillingMessage() {
+        billingManager.clearStatusMessage()
+    }
+
+    fun toggleDebugPreviewProduct(product: StoreProduct, enabled: Boolean) {
+        if (!BuildConfig.DEBUG) return
+        audioEngine.playUiTap()
+        viewModelScope.launch {
+            repository.setDebugPreviewProduct(product.productId, enabled)
+            if (!enabled) {
+                sanitizeSettingsForEntitlements(
+                    Entitlements(ownedProductIds = _uiState.value.entitlements.ownedProductIds - product.productId)
+                )
+            }
+        }
+    }
+
+    fun clearDebugPreviewProducts() {
+        if (!BuildConfig.DEBUG) return
+        audioEngine.playUiTap()
+        viewModelScope.launch {
+            repository.clearDebugPreviewProducts()
+            val remaining = _uiState.value.entitlements.ownedProductIds - _uiState.value.debugPreviewProductIds
+            sanitizeSettingsForEntitlements(Entitlements(ownedProductIds = remaining))
+        }
+    }
+
+    private suspend fun sanitizeSettingsForEntitlements(entitlements: Entitlements) {
+        repository.updateSettings { current ->
+            current.copy(
+                preferredTheme = if (entitlements.isThemeOwned(current.preferredTheme)) current.preferredTheme else PondTheme.TWILIGHT,
+                koiStyle = if (entitlements.isKoiStyleOwned(current.koiStyle)) current.koiStyle else KoiStyle.CLASSIC_POND,
+                soundscapeStyle = if (entitlements.isSoundscapeOwned(current.soundscapeStyle)) current.soundscapeStyle else SoundscapeStyle.TRANQUIL_POND
             )
         }
     }
@@ -360,7 +505,6 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             return
         }
 
-        // Puzzle or Endless tap
         simulation.spawnRipple(pondX, pondY, countTowardScore = true)
 
         var nextOnboarding = state.onboardingStep
@@ -439,7 +583,11 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             startEndlessGarden(state.endlessStage + 1)
         } else {
             val nextId = (state.activeLevelId + 1).coerceAtMost(LevelCatalog.levels.size)
-            startPuzzleLevel(nextId)
+            if (!state.entitlements.isLevelUnlockedByPurchase(nextId)) {
+                openStore(AppScreen.LEVEL_SELECT)
+            } else {
+                startPuzzleLevel(nextId)
+            }
         }
     }
 
@@ -452,16 +600,18 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun cycleFreePondTheme() {
         audioEngine.playUiTap()
-        val themes = PondTheme.entries
-        val next = themes[(themes.indexOf(_uiState.value.activeTheme) + 1) % themes.size]
+        val state = _uiState.value
+        val ownedThemes = PondTheme.entries.filter { state.entitlements.isThemeOwned(it) }
+        val next = ownedThemes[(ownedThemes.indexOf(state.activeTheme) + 1).mod(ownedThemes.size)]
         _uiState.update { it.copy(activeTheme = next) }
         viewModelScope.launch { repository.setFreePondTheme(next) }
     }
 
     fun cycleHomeTheme() {
         audioEngine.playUiTap()
-        val themes = PondTheme.entries
-        val next = themes[(themes.indexOf(_uiState.value.settings.preferredTheme) + 1) % themes.size]
+        val state = _uiState.value
+        val ownedThemes = PondTheme.entries.filter { state.entitlements.isThemeOwned(it) }
+        val next = ownedThemes[(ownedThemes.indexOf(state.settings.preferredTheme) + 1).mod(ownedThemes.size)]
         viewModelScope.launch {
             repository.updateSettings { it.copy(preferredTheme = next) }
         }
@@ -507,6 +657,10 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun setPreferredTheme(theme: PondTheme) {
+        if (!_uiState.value.entitlements.isThemeOwned(theme)) {
+            openStore(AppScreen.SETTINGS)
+            return
+        }
         audioEngine.playUiTap()
         viewModelScope.launch { repository.updateSettings { it.copy(preferredTheme = theme) } }
     }
@@ -523,6 +677,24 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { repository.updateSettings { it.copy(particleStyle = style) } }
     }
 
+    fun setKoiStyle(style: KoiStyle) {
+        if (!_uiState.value.entitlements.isKoiStyleOwned(style)) {
+            openStore(AppScreen.SETTINGS)
+            return
+        }
+        audioEngine.playUiTap()
+        viewModelScope.launch { repository.updateSettings { it.copy(koiStyle = style) } }
+    }
+
+    fun setSoundscapeStyle(style: SoundscapeStyle) {
+        if (!_uiState.value.entitlements.isSoundscapeOwned(style)) {
+            openStore(AppScreen.SETTINGS)
+            return
+        }
+        audioEngine.playUiTap()
+        viewModelScope.launch { repository.updateSettings { it.copy(soundscapeStyle = style) } }
+    }
+
     fun resetProgress() {
         audioEngine.playUiTap()
         viewModelScope.launch { repository.resetProgressOnly() }
@@ -531,5 +703,6 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     override fun onCleared() {
         super.onCleared()
         audioEngine.stop()
+        billingManager.endConnection()
     }
 }

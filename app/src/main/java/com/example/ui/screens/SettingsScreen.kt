@@ -52,11 +52,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.model.AudioMode
 import com.example.model.FlowerStyle
+import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
+import com.example.model.SoundscapeStyle
+import com.example.model.StoreProduct
 import com.example.ui.theme.MutedMistText
 import com.example.ui.theme.PaleCyanGlow
 import com.example.ui.theme.PondCardBorder
@@ -82,12 +86,18 @@ fun SettingsScreen(
     onThemeChange: (PondTheme) -> Unit,
     onFlowerStyleChange: (FlowerStyle) -> Unit,
     onParticleStyleChange: (ParticleStyle) -> Unit,
-    onResetProgress: () -> Unit
+    onKoiStyleChange: (KoiStyle) -> Unit,
+    onSoundscapeStyleChange: (SoundscapeStyle) -> Unit,
+    onOpenStore: () -> Unit,
+    onResetProgress: () -> Unit,
+    onToggleDebugPreviewProduct: (StoreProduct, Boolean) -> Unit = { _, _ -> },
+    onClearDebugPreviewProducts: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
     var showResetDialog by remember { mutableStateOf(false) }
     val settings = uiState.settings
+    val entitlements = uiState.entitlements
     val totalPetals = uiState.progress.totalPetals
 
     Box(
@@ -236,22 +246,64 @@ fun SettingsScreen(
                     }
                 }
 
-                // 3. Garden Customization (unlocked naturally with petals)
+                // 3. Garden Customization (petal unlocks + seasonal packs)
                 item {
                     SettingsCard(title = stringResource(R.string.settings_styles_section)) {
                         Text(
-                            text = "Home Pond Atmosphere",
+                            text = "Pond Atmosphere",
                             style = MaterialTheme.typography.labelLarge,
                             color = MutedMistText
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PondTheme.entries.forEach { theme ->
+                                val locked = !entitlements.isThemeOwned(theme)
                                 StyleChip(
                                     label = theme.displayName,
                                     selected = settings.preferredTheme == theme,
-                                    locked = false,
+                                    locked = locked,
+                                    allowClickWhenLocked = true,
                                     onClick = { onThemeChange(theme) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Underwater Koi",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KoiStyle.entries.forEach { koi ->
+                                val locked = !entitlements.isKoiStyleOwned(koi)
+                                StyleChip(
+                                    label = koi.displayName,
+                                    selected = settings.koiStyle == koi,
+                                    locked = locked,
+                                    allowClickWhenLocked = true,
+                                    onClick = { onKoiStyleChange(koi) }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Ambient Soundscape",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SoundscapeStyle.entries.forEach { sound ->
+                                val locked = !entitlements.isSoundscapeOwned(sound)
+                                StyleChip(
+                                    label = sound.displayName,
+                                    selected = settings.soundscapeStyle == sound,
+                                    locked = locked,
+                                    allowClickWhenLocked = true,
+                                    onClick = { onSoundscapeStyleChange(sound) }
                                 )
                             }
                         }
@@ -293,6 +345,19 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        OutlinedButton(
+                            onClick = onOpenStore,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_open_store_button")
+                        ) {
+                            Text("Explore Sanctuary Packs & Unlocks", color = WarmGoldAccent)
+                        }
                     }
                 }
 
@@ -318,6 +383,48 @@ fun SettingsScreen(
                                 text = stringResource(R.string.settings_reset_progress),
                                 color = SoftLotusPink
                             )
+                        }
+                    }
+                }
+
+                // 5. Debug-only Tester Mode (automatically excluded from release builds)
+                if (BuildConfig.DEBUG) {
+                    item {
+                        SettingsCard(title = "Tester Mode (Debug Build)") {
+                            Text(
+                                text = "Preview paid chapters, seasonal pond themes, koi varieties, and soundscapes locally without Google Play. Automatically hidden in release builds.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MutedMistText
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            StoreProduct.entries.forEach { product ->
+                                val isPreviewEnabled = product.productId in uiState.debugPreviewProductIds
+                                ToggleRow(
+                                    title = product.title,
+                                    subtitle = product.subtitle,
+                                    checked = isPreviewEnabled,
+                                    testTag = "debug_toggle_${product.productId}",
+                                    onCheckedChange = { enabled ->
+                                        onToggleDebugPreviewProduct(product, enabled)
+                                    }
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = onClearDebugPreviewProducts,
+                                enabled = uiState.debugPreviewProductIds.isNotEmpty(),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("debug_lock_all_button")
+                            ) {
+                                Text(
+                                    text = "Lock All Previews (Test Free Tier)",
+                                    color = if (uiState.debugPreviewProductIds.isNotEmpty()) PaleCyanGlow else MutedMistText
+                                )
+                            }
                         }
                     }
                 }
@@ -410,11 +517,12 @@ private fun StyleChip(
     label: String,
     selected: Boolean,
     locked: Boolean,
+    allowClickWhenLocked: Boolean = false,
     onClick: () -> Unit
 ) {
     FilterChip(
         selected = selected,
-        enabled = !locked,
+        enabled = !locked || allowClickWhenLocked,
         onClick = onClick,
         leadingIcon = if (locked) {
             { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
@@ -425,7 +533,7 @@ private fun StyleChip(
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = PaleCyanGlow.copy(alpha = 0.24f),
             selectedLabelColor = SoftMistText,
-            labelColor = MutedMistText
+            labelColor = if (locked) MutedMistText.copy(alpha = 0.72f) else MutedMistText
         )
     )
 }

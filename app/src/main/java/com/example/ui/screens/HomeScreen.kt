@@ -26,9 +26,11 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,6 +71,7 @@ fun HomeScreen(
     onOpenPuzzleGarden: () -> Unit,
     onOpenFreePond: () -> Unit,
     onOpenEndlessGarden: () -> Unit,
+    onOpenStore: () -> Unit,
     onOpenSettings: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
@@ -80,6 +83,7 @@ fun HomeScreen(
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
+            koiStyle = uiState.settings.koiStyle,
             reducedMotion = uiState.settings.reducedMotion,
             highContrast = uiState.settings.highContrast,
             onPondTap = onPondTap,
@@ -266,14 +270,15 @@ fun HomeScreen(
                     onClick = onOpenFreePond
                 )
 
+                val endlessUnlocked = uiState.entitlements.hasFullGarden
                 HomeModeCard(
                     title = stringResource(R.string.btn_endless_garden),
-                    subtitle = if (uiState.progress.highestEndlessStage > 0) {
-                        "Highest stage: ${uiState.progress.highestEndlessStage}"
-                    } else {
-                        "Infinite gently shifting ponds"
+                    subtitle = when {
+                        !endlessUnlocked -> "Included in Full Garden Unlock"
+                        uiState.progress.highestEndlessStage > 0 -> "Highest stage: ${uiState.progress.highestEndlessStage}"
+                        else -> "Infinite gently shifting ponds"
                     },
-                    icon = Icons.Rounded.AllInclusive,
+                    icon = if (endlessUnlocked) Icons.Rounded.AllInclusive else Icons.Rounded.Lock,
                     accent = WarmGoldAccent,
                     testTag = "home_endless_garden_button",
                     onClick = onOpenEndlessGarden
@@ -281,33 +286,68 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Surface(
-                    onClick = onOpenSettings,
-                    shape = RoundedCornerShape(20.dp),
-                    color = PondCardSurface.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, PondCardBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("home_settings_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = onOpenStore,
+                        shape = RoundedCornerShape(20.dp),
+                        color = PondCardSurface.copy(alpha = 0.76f),
+                        border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.42f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("home_store_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = null,
-                            tint = MutedMistText,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.btn_settings),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SoftMistText
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Spa,
+                                contentDescription = null,
+                                tint = WarmGoldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Sanctuary",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SoftMistText
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(20.dp),
+                        color = PondCardSurface.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, PondCardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("home_settings_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = null,
+                                tint = MutedMistText,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.btn_settings),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SoftMistText
+                            )
+                        }
                     }
                 }
             }

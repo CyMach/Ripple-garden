@@ -16,8 +16,16 @@ android {
     applicationId = "com.aistudio.ripplegarden.qwrtxz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    val ciTag = System.getenv("GITHUB_REF_NAME")?.takeIf {
+      System.getenv("GITHUB_REF_TYPE") == "tag" && it.startsWith("v")
+    }
+    versionCode = if (ciRunNumber != null) ciRunNumber + 1 else 1
+    versionName = when {
+      ciTag != null -> ciTag.removePrefix("v")
+      ciRunNumber != null -> "1.0.$ciRunNumber"
+      else -> "1.0.0"
+    }
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -99,6 +107,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.datastore.preferences)
+  implementation(libs.android.billing.ktx)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)

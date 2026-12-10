@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.example.model.AudioMode
+import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -286,25 +287,43 @@ class PondAudioEngine {
                     var reverbSendL = 0f
                     var reverbSendR = 0f
 
-                    // 1. Stereo gentle brook / pond water shimmer
+                    // 1. Stereo ambient soundscape bed (brook / spring rain / bamboo breeze / frost shimmer)
                     if (ambientGain > 0.0005f) {
                         val wL = rng.nextFloat() * 2f - 1f
                         val wR = rng.nextFloat() * 2f - 1f
-                        lp1L += 0.042f * (wL - lp1L)
+                        val cutoff = when (s.soundscapeStyle) {
+                            SoundscapeStyle.SPRING_RAIN -> 0.085f
+                            SoundscapeStyle.FROST_HARP -> 0.062f
+                            SoundscapeStyle.BAMBOO_CHIMES -> 0.036f
+                            SoundscapeStyle.TRANQUIL_POND -> 0.042f
+                        }
+                        lp1L += cutoff * (wL - lp1L)
                         lp2L += 0.016f * (lp1L - lp2L)
-                        lp1R += 0.042f * (wR - lp1R)
+                        lp1R += cutoff * (wR - lp1R)
                         lp2R += 0.016f * (lp1R - lp2R)
                         val swellL = 0.65f + 0.35f * sin(ambientClock * 0.21f)
                         val swellR = 0.65f + 0.35f * sin(ambientClock * 0.21f + 0.8f)
-                        dryL += (lp2L * 2.1f + (lp1L - lp2L) * 0.20f) * swellL * ambientGain
-                        dryR += (lp2R * 2.1f + (lp1R - lp2R) * 0.20f) * swellR * ambientGain
+                        val hissMix = if (s.soundscapeStyle == SoundscapeStyle.SPRING_RAIN) 0.42f else 0.20f
+                        dryL += (lp2L * 2.1f + (lp1L - lp2L) * hissMix) * swellL * ambientGain
+                        dryR += (lp2R * 2.1f + (lp1R - lp2R) * hissMix) * swellR * ambientGain
+
+                        // Occasional soft raindrop patters in Spring Rain mode
+                        if (s.soundscapeStyle == SoundscapeStyle.SPRING_RAIN && rng.nextInt(14000) == 0) {
+                            val rainFreq = 580f + rng.nextFloat() * 440f
+                            val rainPan = (rng.nextFloat() - 0.5f) * 1.4f
+                            spawnVoice(VoiceKind.WATER_SKIM, rainFreq, rainFreq * 1.45f, 0.14f, 0.055f * s.ambientVolume, pan = rainPan)
+                        }
                     }
 
-                    // 2. Lush wide stereo harmonic pad with smooth chord glissando
+                    // 2. Lush wide stereo harmonic pad with soundscape-themed sparse chimes
                     if (musicGain > 0.0005f) {
                         musicNoteTimer -= dt
                         if (musicNoteTimer <= 0f) {
-                            musicNoteTimer = 5.0f + rng.nextFloat() * 3.8f
+                            musicNoteTimer = when (s.soundscapeStyle) {
+                                SoundscapeStyle.BAMBOO_CHIMES -> 3.4f + rng.nextFloat() * 2.8f
+                                SoundscapeStyle.FROST_HARP -> 3.8f + rng.nextFloat() * 3.0f
+                                else -> 5.0f + rng.nextFloat() * 3.8f
+                            }
                             chordIndex = (chordIndex + 1 + rng.nextInt(2)) % 4
                             when (chordIndex) {
                                 0 -> { targetA = 130.81f; targetB = 196.00f; targetC = 293.66f } // Cmaj9
@@ -313,9 +332,21 @@ class PondAudioEngine {
                                 else -> { targetA = 146.83f; targetB = 220.00f; targetC = 329.63f } // Dm9
                             }
                             if (allowMusic) {
-                                val bellFreq = pentatonicScale[rng.nextInt(3, pentatonicScale.size)]
-                                val bellPan = (rng.nextFloat() - 0.5f) * 0.7f
-                                spawnVoice(VoiceKind.SEED_SHIMMER, bellFreq, bellFreq, 2.4f, 0.042f * s.musicVolume, pan = bellPan)
+                                val bellPan = (rng.nextFloat() - 0.5f) * 0.8f
+                                when (s.soundscapeStyle) {
+                                    SoundscapeStyle.BAMBOO_CHIMES -> {
+                                        val note = pentatonicScale[rng.nextInt(0, 6)]
+                                        spawnVoice(VoiceKind.UI_TAP, note * 1.2f, note, 0.42f, 0.09f * s.musicVolume, pan = bellPan)
+                                    }
+                                    SoundscapeStyle.FROST_HARP -> {
+                                        val note = pentatonicScale[rng.nextInt(5, pentatonicScale.size)] * 1.5f
+                                        spawnVoice(VoiceKind.CHIME, note, note, 2.6f, 0.048f * s.musicVolume, pan = bellPan)
+                                    }
+                                    else -> {
+                                        val bellFreq = pentatonicScale[rng.nextInt(3, pentatonicScale.size)]
+                                        spawnVoice(VoiceKind.SEED_SHIMMER, bellFreq, bellFreq, 2.4f, 0.042f * s.musicVolume, pan = bellPan)
+                                    }
+                                }
                             }
                         }
                         // Smooth slow pitch glide between chords (zero abrupt clicks!)
