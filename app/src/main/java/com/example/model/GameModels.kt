@@ -242,5 +242,7 @@ sealed interface SimulationEvent {
     data class GlowPlantPulsed(val x: Float, val y: Float) : SimulationEvent
     data class BellChimed(val x: Float, val y: Float, val pitchIndex: Int) : SimulationEvent
     data class SoftRaindrop(val x: Float, val y: Float) : SimulationEvent
+    data class KoiInteracted(val x: Float, val y: Float, val variant: Int, val isPlayful: Boolean) : SimulationEvent
+    data class DragonflyFluttered(val x: Float, val y: Float) : SimulationEvent
     data class LevelCompleted(val ripplesUsed: Int, val petalsEarned: Int, val maxHarmonicChain: Int = 1) : SimulationEvent
 }

@@ -38,7 +38,8 @@ class SeedEntity(
     var pulseGlow: Float = 0f,
     var attractFlowerX: Float = 0f,
     var attractFlowerY: Float = 0f,
-    var attractStrength: Float = 0f
+    var attractStrength: Float = 0f,
+    var captureSpiralSign: Float = 1f
 ) {
     // Fixed-size trail ring buffer for zero per-frame allocations
     val trailCapacity = 16
@@ -123,7 +124,8 @@ class LilyPadEntity(
     val moveRangeY: Float = 0f,
     val moveSpeed: Float = 0.5f,
     val isObstacle: Boolean = false,
-    var phase: Float = (baseX * 5f + baseY * 3f)
+    var phase: Float = (baseX * 5f + baseY * 3f),
+    var rippleBob: Float = 0f
 )
 
 class GlowPlantEntity(
@@ -187,6 +189,8 @@ class RippleEntity {
     var affectedKoiMask: Long = 0L
     var affectedBellMask: Long = 0L
     var affectedStoneMask: Long = 0L
+    var affectedPadMask: Long = 0L
+    var affectedMoteMask: Long = 0L
     var affectsSeeds: Boolean = true
     var echoDepth: Int = 0
     var tintColor: SeedColor? = null
@@ -228,6 +232,8 @@ class RippleEntity {
         affectedKoiMask = 0L
         affectedBellMask = 0L
         affectedStoneMask = 0L
+        affectedPadMask = 0L
+        affectedMoteMask = 0L
     }
 }
 
@@ -267,7 +273,11 @@ class KoiEntity(
     var swimPhase: Float = 0f,
     var turnTargetOffset: Float = 0f,
     var turnTimer: Float = 2f,
-    var shimmerGlow: Float = 0f
+    var shimmerGlow: Float = 0f,
+    var curiousTargetX: Float = x,
+    var curiousTargetY: Float = y,
+    var curiousTimer: Float = 0f,
+    var interactCooldown: Float = 0f
 ) {
     val segmentCount = 7
     val spineX = FloatArray(segmentCount) { x }
@@ -297,8 +307,8 @@ class BedPebbleEntity(
 )
 
 /**
- * Delicate iridescent pond dragonfly that glides briefly over the water,
- * pauses gracefully, and flutters away when ripples approach.
+ * Delicate iridescent pond dragonfly that glides over the water,
+ * perches softly on bloomed flowers and lily pads, and performs joyful flutter hops when greeted.
  */
 class DragonflyEntity(
     var x: Float = -0.25f,
@@ -309,7 +319,9 @@ class DragonflyEntity(
     var wingPhase: Float = 0f,
     var restTimer: Float = 0f,
     var presenceAlpha: Float = 0f,
-    var awayTimer: Float = 3.5f
+    var awayTimer: Float = 2.6f,
+    var shimmerGlow: Float = 0f,
+    var interactCooldown: Float = 0f
 )
 
 class BurstParticleEntity {

@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.audio.HapticFeedbackHelper
+import com.example.audio.MusicContext
 import com.example.audio.PondAudioEngine
 import com.example.billing.PlayBillingManager
 import com.example.data.DailyPondGenerator
@@ -114,12 +115,14 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     val frameTickState = mutableLongStateOf(0L)
 
     private var onboardingTimer = 0f
+    private var musicSyncTimer = 0f
     private var appInBackground = false
     private var harmonicBannerJob: Job? = null
 
     init {
         simulation.loadHomeBackdropPond()
         audioEngine.start()
+        syncMusicContext()
 
         viewModelScope.launch {
             repository.migrateLegacyEntitlementsIfNeeded()
@@ -208,6 +211,27 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         if (events.isNotEmpty()) {
             handleSimulationEvents(events)
         }
+
+        musicSyncTimer += dtSeconds
+        if (musicSyncTimer >= 0.16f) {
+            musicSyncTimer = 0f
+            syncMusicContext()
+        }
+    }
+
+    private fun syncMusicContext() {
+        val state = _uiState.value
+        val isSubdued = state.screen != AppScreen.GAME || state.isPaused
+        audioEngine.updateMusicContext(
+            MusicContext(
+                theme = state.activeTheme,
+                bloomProgress = simulation.bloomProgressRatio,
+                pondActivity = simulation.currentMusicActivity,
+                harmonicTension = simulation.currentMusicTension,
+                isCelebration = state.completion != null,
+                isSubdued = isSubdued
+            )
+        )
     }
 
     private fun handleSimulationEvents(events: List<SimulationEvent>) {
@@ -231,7 +255,11 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 }
                 is SimulationEvent.FlowerBloomed -> {
                     audioEngine.playFlowerBloom(event.flowerIndex, event.harmonicChain)
-                    haptics.gentleBloom(hapticsOn)
+                    if (event.harmonicChain >= 2) {
+                        haptics.harmonicBloom(hapticsOn)
+                    } else {
+                        haptics.gentleBloom(hapticsOn)
+                    }
                     val bloomedCount = simulation.flowers.count { it.isBloomed }
                     val totalCount = simulation.flowers.size
                     _uiState.update {
@@ -244,6 +272,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         viewModelScope.launch { repository.recordHarmonicBloom() }
                         showHarmonicBanner("Harmonic Bloom ×${event.harmonicChain}")
                     }
+                    syncMusicContext()
                 }
                 is SimulationEvent.GlowPlantPulsed -> {
                     audioEngine.playSeedNudge(0.45f)
@@ -255,10 +284,21 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 is SimulationEvent.SoftRaindrop -> {
                     audioEngine.playSoftRaindrop(event.x)
                 }
+                is SimulationEvent.KoiInteracted -> {
+                    audioEngine.playKoiInteract(event.x, event.variant, event.isPlayful)
+                    if (event.isPlayful) {
+                        haptics.creatureGreeting(hapticsOn)
+                    }
+                }
+                is SimulationEvent.DragonflyFluttered -> {
+                    audioEngine.playDragonflyFlutter(event.x)
+                    haptics.creatureGreeting(hapticsOn)
+                }
                 is SimulationEvent.LevelCompleted -> {
                     audioEngine.playLevelComplete()
-                    haptics.gentleBloom(hapticsOn)
+                    haptics.harmonicBloom(hapticsOn)
                     onLevelCompleted(event.ripplesUsed, event.petalsEarned, event.maxHarmonicChain)
+                    syncMusicContext()
                 }
             }
         }
@@ -368,6 +408,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 onboardingStep = 0
             )
         }
+        syncMusicContext()
     }
 
     fun openLevelSelect() {
@@ -379,6 +420,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 completion = null
             )
         }
+        syncMusicContext()
     }
 
     fun openJournal() {
@@ -401,12 +443,14 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 showJournalSheet = false
             )
         }
+        syncMusicContext()
     }
 
     fun closeSettings() {
         audioEngine.playUiTap()
         val target = _uiState.value.returnScreenFromSettings
         _uiState.update { it.copy(screen = target) }
+        syncMusicContext()
     }
 
     fun openStore(fromScreen: AppScreen = _uiState.value.screen) {
@@ -420,6 +464,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 showJournalSheet = false
             )
         }
+        syncMusicContext()
     }
 
     fun closeStore() {
@@ -427,6 +472,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         billingManager.clearStatusMessage()
         val target = _uiState.value.returnScreenFromStore
         _uiState.update { it.copy(screen = target) }
+        syncMusicContext()
     }
 
     fun continueJourney() {
@@ -479,6 +525,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 onboardingStep = if (startOnboarding) 1 else 0
             )
         }
+        syncMusicContext()
     }
 
     fun startDailyPond() {
@@ -508,6 +555,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 onboardingStep = 0
             )
         }
+        syncMusicContext()
     }
 
     fun startFreePond() {
@@ -540,6 +588,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 onboardingStep = 0
             )
         }
+        syncMusicContext()
     }
 
     fun startEndlessGarden(stage: Int = (_uiState.value.progress.highestEndlessStage + 1).coerceAtLeast(1)) {
@@ -574,6 +623,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 onboardingStep = 0
             )
         }
+        syncMusicContext()
     }
 
     // ==================== STORE / BILLING ====================
@@ -685,6 +735,19 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         audioEngine.playWaterSkim(pondX, pondY)
     }
 
+    fun onPondTouchContact(@Suppress("UNUSED_PARAMETER") pondX: Float, @Suppress("UNUSED_PARAMETER") pondY: Float) {
+        val state = _uiState.value
+        if (state.isPaused || state.completion != null) return
+        haptics.gentleTapDown(state.settings.hapticsEnabled)
+    }
+
+    fun onPondChargePeak(pondX: Float) {
+        val state = _uiState.value
+        if (state.isPaused || state.completion != null) return
+        audioEngine.playChargeReadyCue(pondX)
+        haptics.chargeReadyPulse(state.settings.hapticsEnabled)
+    }
+
     fun undoRipple() {
         if (simulation.undoLastRipple()) {
             audioEngine.playUiTap()
@@ -696,6 +759,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     completion = null
                 )
             }
+            syncMusicContext()
         }
     }
 
@@ -714,6 +778,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 showHintBanner = false
             )
         }
+        syncMusicContext()
     }
 
     fun requestHint() {
@@ -727,6 +792,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     fun togglePause() {
         audioEngine.playUiTap()
         _uiState.update { it.copy(isPaused = !it.isPaused) }
+        syncMusicContext()
     }
 
     fun nextLevelOrStage() {
@@ -763,6 +829,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         val ownedThemes = PondTheme.entries.filter { state.entitlements.isThemeOwned(it) }
         val next = ownedThemes[(ownedThemes.indexOf(state.activeTheme) + 1).mod(ownedThemes.size)]
         _uiState.update { it.copy(activeTheme = next) }
+        syncMusicContext()
         viewModelScope.launch { repository.setFreePondTheme(next) }
     }
 
@@ -771,6 +838,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         val state = _uiState.value
         val ownedThemes = PondTheme.entries.filter { state.entitlements.isThemeOwned(it) }
         val next = ownedThemes[(ownedThemes.indexOf(state.settings.preferredTheme) + 1).mod(ownedThemes.size)]
+        _uiState.update { it.copy(activeTheme = next) }
+        syncMusicContext()
         viewModelScope.launch {
             repository.updateSettings { it.copy(preferredTheme = next) }
         }

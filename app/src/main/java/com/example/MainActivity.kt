@@ -148,6 +148,8 @@ fun RippleGardenApp(
                     frameTickProvider = frameTickProvider,
                     onPondTap = viewModel::onPondTapped,
                     onPondSkim = viewModel::onPondSkimmed,
+                    onTouchContact = viewModel::onPondTouchContact,
+                    onChargePeak = viewModel::onPondChargePeak,
                     onBack = viewModel::navigateHome,
                     onUndo = viewModel::undoRipple,
                     onReset = viewModel::resetCurrentPond,

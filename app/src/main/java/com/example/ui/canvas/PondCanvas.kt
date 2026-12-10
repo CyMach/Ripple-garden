@@ -113,6 +113,8 @@ fun PondCanvas(
     enableChargeRipple: Boolean = true,
     onPondTap: (pondX: Float, pondY: Float, power: Float) -> Unit,
     onPondSkim: ((pondX: Float, pondY: Float) -> Unit)? = null,
+    onTouchContact: ((pondX: Float, pondY: Float) -> Unit)? = null,
+    onChargePeak: ((pondX: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = remember(theme) { pondPaletteFor(theme) }
@@ -122,12 +124,15 @@ fun PondCanvas(
 
     val latestTap by rememberUpdatedState(onPondTap)
     val latestSkim by rememberUpdatedState(onPondSkim)
+    val latestTouchContact by rememberUpdatedState(onTouchContact)
+    val latestChargePeak by rememberUpdatedState(onChargePeak)
     val latestChargeEnabled by rememberUpdatedState(enableChargeRipple)
 
     var isPointerDown by remember { mutableStateOf(false) }
     var touchPondX by remember { mutableFloatStateOf(0f) }
     var touchPondY by remember { mutableFloatStateOf(0f) }
     var touchStartNanos by remember { mutableLongStateOf(0L) }
+    var chargePeakNotified by remember { mutableStateOf(false) }
 
     Canvas(
         modifier = modifier
@@ -156,7 +161,9 @@ fun PondCanvas(
                     touchPondX = startPx
                     touchPondY = startPy
                     touchStartNanos = downNanos
+                    chargePeakNotified = false
                     isPointerDown = true
+                    latestTouchContact?.invoke(startPx, startPy)
 
                     while (true) {
                         val event = awaitPointerEvent()
@@ -195,10 +202,12 @@ fun PondCanvas(
                                 latestTap(releasePx, releasePy, power)
                             }
                             isPointerDown = false
+                            chargePeakNotified = false
                             break
                         }
                     }
                     isPointerDown = false
+                    chargePeakNotified = false
                 }
             }
     ) {
@@ -226,8 +235,24 @@ fun PondCanvas(
         }
         drawRect(color = palette.waterMid.copy(alpha = 0.22f))
 
-        // LAYER 3: Organic shimmering caustic light bands & linear/swirling water currents
+        // LAYER 3: Organic shimmering caustic light bands, bloom radiance wash & water currents
         drawWaterCaustics(palette, t, reducedMotion, scratchPath)
+        if (simulation.bloomFlashIntensity > 0.01f) {
+            val flash = simulation.bloomFlashIntensity
+            val flashPos = toScreen(simulation.bloomFlashX, simulation.bloomFlashY)
+            val flashColor = seedPaletteFor(simulation.bloomFlashColor).halo
+            val expand = (1f - flash)
+            drawCircle(
+                color = flashColor.copy(alpha = flash * 0.13f),
+                radius = (0.28f + expand * 0.72f) * scale,
+                center = flashPos
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = flash * 0.09f),
+                radius = (0.14f + expand * 0.42f) * scale,
+                center = flashPos
+            )
+        }
         for (cz in simulation.currents) {
             drawCurrentZone(cz, palette, t, scale, ::toScreen)
         }
@@ -333,13 +358,17 @@ fun PondCanvas(
             drawDragonfly(simulation.dragonfly, scale, ::toScreen)
         }
 
-        // Instant touch contact meniscus + live charged-ripple swell & seed aim guides
+        // Instant touch contact meniscus + live charged-ripple swell & predictive seed aim guides
         if (isPointerDown) {
             val holdSec = (System.nanoTime() - touchStartNanos) / 1_000_000_000f
             val power = if (enableChargeRipple && holdSec > 0.13f) {
                 ((holdSec - 0.13f) / 0.68f).coerceIn(0f, 1f)
             } else {
                 0f
+            }
+            if (power >= 0.96f && !chargePeakNotified) {
+                chargePeakNotified = true
+                latestChargePeak?.invoke(touchPondX)
             }
             drawTouchContactAndAim(
                 pondX = touchPondX,
@@ -451,13 +480,20 @@ private fun DrawScope.drawUnderwaterKoi(
     val n = koi.segmentCount
     val widthProfile = floatArrayOf(0.18f, 0.23f, 0.21f, 0.16f, 0.11f, 0.065f, 0.03f)
 
-    // Subtle luminous wake halo when startled by a ripple
+    // Luminous iridescent pearl wake & ripple shimmer when greeted or curiously gliding
     if (koi.shimmerGlow > 0.05f) {
         val wakePt = toScreen(koi.spineX[2], koi.spineY[2])
+        val g = koi.shimmerGlow
         drawCircle(
-            color = Color(0xFFFFFFFF).copy(alpha = koi.shimmerGlow * 0.14f),
-            radius = koi.size * 0.65f * scale,
+            color = Color(0xFFFFFFFF).copy(alpha = g * 0.15f),
+            radius = koi.size * 0.68f * scale,
             center = wakePt
+        )
+        drawCircle(
+            color = spotColor.copy(alpha = g * 0.34f),
+            radius = koi.size * (0.55f + (1f - g) * 0.42f) * scale,
+            center = wakePt,
+            style = Stroke(width = 1.8f)
         )
     }
 
@@ -544,6 +580,13 @@ private fun DrawScope.drawUnderwaterKoi(
         radius = koi.size * 0.09f * scale,
         center = spot2
     )
+    if (koi.shimmerGlow > 0.10f) {
+        drawCircle(
+            color = Color.White.copy(alpha = koi.shimmerGlow * 0.42f),
+            radius = koi.size * 0.09f * scale,
+            center = headPt
+        )
+    }
 }
 
 private fun DrawScope.drawWaterCaustics(
@@ -734,7 +777,8 @@ private fun DrawScope.drawLilyPad(
     toScreen: (Float, Float) -> Offset
 ) {
     val center = toScreen(pad.x, pad.y)
-    val r = pad.radius * scale
+    val bobScale = 1f + sin(pad.rippleBob * PI.toFloat()) * 0.055f
+    val r = pad.radius * scale * bobScale
     val startDeg = Math.toDegrees(pad.notchAngle.toDouble()).toFloat()
 
     // Soft deep water shadow
@@ -1106,15 +1150,29 @@ private fun DrawScope.drawSeed(
     val rawPos = toScreen(seed.x, seed.y)
     val pos = Offset(rawPos.x, rawPos.y + bobOffset)
 
-    // Delicate luminous surface-tension tether when gliding into a matching blossom
+    // Delicate luminous surface-tension tether + welcoming halo when gliding into a matching blossom
     if (seed.captureState == CaptureState.FREE && seed.attractStrength > 0.08f) {
         val fPos = toScreen(seed.attractFlowerX, seed.attractFlowerY)
+        val sStr = seed.attractStrength
         drawLine(
-            color = sp.core.copy(alpha = seed.attractStrength * 0.52f),
+            color = sp.halo.copy(alpha = sStr * 0.30f),
             start = pos,
             end = fPos,
-            strokeWidth = 2.2f + seed.attractStrength * 2.0f,
+            strokeWidth = 6.5f + sStr * 3.5f,
             cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color.White.copy(alpha = sStr * 0.62f),
+            start = pos,
+            end = fPos,
+            strokeWidth = 2.0f + sStr * 1.6f,
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = sp.core.copy(alpha = sStr * 0.36f),
+            radius = (0.048f + (1f - sStr) * 0.045f) * scale,
+            center = fPos,
+            style = Stroke(width = 2.0f)
         )
     }
 
@@ -1277,7 +1335,7 @@ private fun DrawScope.drawCapillaryRipple(
     }
 
     drawArc(
-        color = Color.White.copy(alpha = alpha * 0.42f),
+        color = Color.White.copy(alpha = alpha * 0.46f),
         startAngle = 200f,
         sweepAngle = 76f,
         useCenter = false,
@@ -1285,6 +1343,18 @@ private fun DrawScope.drawCapillaryRipple(
         size = Size(r * 2f, r * 2f),
         style = Stroke(width = 2.4f, cap = StrokeCap.Round)
     )
+    // Secondary counter-refracted water crescent glint opposite the sunlit crest
+    if (r > 16f) {
+        drawArc(
+            color = ringColor.copy(alpha = alpha * 0.34f),
+            startAngle = 24f,
+            sweepAngle = 52f,
+            useCenter = false,
+            topLeft = Offset(center.x - r * 0.97f, center.y - r * 0.97f),
+            size = Size(r * 1.94f, r * 1.94f),
+            style = Stroke(width = 1.6f, cap = StrokeCap.Round)
+        )
+    }
 }
 
 private fun DrawScope.drawSculptedLeaf(
@@ -1484,9 +1554,24 @@ private fun DrawScope.drawDragonfly(
 ) {
     val pos = toScreen(dragonfly.x, dragonfly.y)
     val a = dragonfly.presenceAlpha.coerceIn(0f, 1f)
+    val shimmer = dragonfly.shimmerGlow.coerceIn(0f, 1f)
     val bodyLen = 0.044f * scale
     val deg = Math.toDegrees(dragonfly.heading.toDouble()).toFloat()
     val wingFlap = sin(dragonfly.wingPhase) * 14f
+
+    if (shimmer > 0.05f) {
+        drawCircle(
+            color = Color(0xFFBDF5FF).copy(alpha = a * shimmer * 0.24f),
+            radius = bodyLen * (0.95f + (1f - shimmer) * 0.65f),
+            center = pos
+        )
+        drawCircle(
+            color = Color(0xFFFFF4C8).copy(alpha = a * shimmer * 0.48f),
+            radius = bodyLen * (0.70f + (1f - shimmer) * 0.55f),
+            center = pos,
+            style = Stroke(width = 1.6f)
+        )
+    }
 
     rotate(degrees = deg, pivot = Offset(pos.x + 6f, pos.y + 12f)) {
         drawOval(
@@ -1497,7 +1582,7 @@ private fun DrawScope.drawDragonfly(
     }
 
     rotate(degrees = deg, pivot = pos) {
-        val wingColor = Color(0xFFD8F6FF).copy(alpha = a * 0.48f)
+        val wingColor = Color(0xFFD8F6FF).copy(alpha = a * (0.50f + shimmer * 0.34f))
         for (side in -1..1 step 2) {
             rotate(degrees = side * (66f + wingFlap), pivot = Offset(pos.x + bodyLen * 0.12f, pos.y)) {
                 drawOval(
@@ -1508,7 +1593,7 @@ private fun DrawScope.drawDragonfly(
             }
             rotate(degrees = side * (104f - wingFlap * 0.7f), pivot = Offset(pos.x, pos.y)) {
                 drawOval(
-                    color = wingColor.copy(alpha = a * 0.36f),
+                    color = wingColor.copy(alpha = a * (0.38f + shimmer * 0.28f)),
                     topLeft = Offset(pos.x, pos.y - bodyLen * 0.10f),
                     size = Size(bodyLen * 0.58f, bodyLen * 0.20f)
                 )
@@ -1516,14 +1601,14 @@ private fun DrawScope.drawDragonfly(
         }
 
         drawLine(
-            color = Color(0xFF9EE8E5).copy(alpha = a * 0.88f),
+            color = Color(0xFF9EE8E5).copy(alpha = a * 0.90f),
             start = Offset(pos.x - bodyLen * 0.58f, pos.y),
             end = Offset(pos.x + bodyLen * 0.26f, pos.y),
             strokeWidth = (bodyLen * 0.12f).coerceAtLeast(2.2f),
             cap = StrokeCap.Round
         )
         drawCircle(
-            color = Color(0xFFFFEAB0).copy(alpha = a * 0.92f),
+            color = Color(0xFFFFEAB0).copy(alpha = a * 0.95f),
             radius = (bodyLen * 0.11f).coerceAtLeast(2.4f),
             center = Offset(pos.x + bodyLen * 0.28f, pos.y)
         )
@@ -1532,7 +1617,7 @@ private fun DrawScope.drawDragonfly(
 
 /**
  * Draws immediate liquid-surface depression feedback on touch-down (0ms latency),
- * plus breathing charged-wave rings and subtle directional aim arcs around nearby seeds.
+ * radial charged-wave sweep ring, predictive glide beads on reachable seeds, and bell resonance previews.
  */
 private fun DrawScope.drawTouchContactAndAim(
     pondX: Float,
@@ -1556,10 +1641,10 @@ private fun DrawScope.drawTouchContactAndAim(
         center = center
     )
     drawCircle(
-        color = glowColor.copy(alpha = 0.48f + power * 0.42f),
+        color = glowColor.copy(alpha = 0.44f + power * 0.34f),
         radius = baseR,
         center = center,
-        style = Stroke(width = 2.0f + power * 2.4f)
+        style = Stroke(width = 2.0f + power * 2.2f)
     )
     drawCircle(
         color = Color.White.copy(alpha = 0.42f + power * 0.36f),
@@ -1568,7 +1653,21 @@ private fun DrawScope.drawTouchContactAndAim(
         style = Stroke(width = 1.4f)
     )
 
-    // When charging a deep ripple, illuminate subtle directional push guides on reachable seeds!
+    // Smooth radial charge progress sweep ring when holding a deep swell
+    if (isCharging && power > 0.02f) {
+        val sweepR = baseR * 1.14f
+        drawArc(
+            color = Color.White.copy(alpha = 0.72f + power * 0.24f),
+            startAngle = -90f,
+            sweepAngle = power * 360f,
+            useCenter = false,
+            topLeft = Offset(center.x - sweepR, center.y - sweepR),
+            size = Size(sweepR * 2f, sweepR * 2f),
+            style = Stroke(width = 3.0f, cap = StrokeCap.Round)
+        )
+    }
+
+    // When charging a deep ripple, illuminate predictive dotted glide paths on reachable seeds & bells!
     if (isCharging && power > 0.05f) {
         val reach = 0.72f + power * 0.24f
         for (seed in simulation.seeds) {
@@ -1580,7 +1679,7 @@ private fun DrawScope.drawTouchContactAndAim(
                 val nx = dx / dist
                 val ny = dy / dist
                 val falloff = (1f - (dist / reach).coerceIn(0f, 1f)).pow(1.16f)
-                val guideLen = (0.055f + falloff * (0.085f + power * 0.08f)) * scale
+                val guideLen = (0.060f + falloff * (0.095f + power * 0.095f)) * scale
                 val seedScreen = toScreen(seed.x, seed.y)
                 val startOffset = Offset(
                     seedScreen.x + nx * (seed.radius * scale * 1.25f),
@@ -1591,18 +1690,41 @@ private fun DrawScope.drawTouchContactAndAim(
                     startOffset.y + ny * guideLen
                 )
                 val sp = seedPaletteFor(seed.color)
-                val guideAlpha = (0.28f + falloff * 0.48f) * (0.5f + power * 0.5f)
+                val guideAlpha = (0.30f + falloff * 0.50f) * (0.52f + power * 0.48f)
+
                 drawLine(
-                    color = sp.core.copy(alpha = guideAlpha),
+                    color = sp.core.copy(alpha = guideAlpha * 0.75f),
                     start = startOffset,
                     end = endOffset,
-                    strokeWidth = 2.6f,
+                    strokeWidth = 2.4f,
                     cap = StrokeCap.Round
                 )
+                // 3 tapered predictive trajectory pearls showing smooth glide momentum
+                for (step in 1..3) {
+                    val frac = step / 3f
+                    val beadCenter = Offset(
+                        startOffset.x + (endOffset.x - startOffset.x) * frac,
+                        startOffset.y + (endOffset.y - startOffset.y) * frac
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = guideAlpha * (1.05f - frac * 0.35f)),
+                        radius = (3.8f - frac * 1.2f),
+                        center = beadCenter
+                    )
+                }
+            }
+        }
+
+        // Subtle golden chime preview ring on Resonance Bells within wave reach
+        for (bell in simulation.bells) {
+            val dist = hypot(bell.x - pondX, bell.y - pondY)
+            if (dist > 0.02f && dist < reach) {
+                val bellScreen = toScreen(bell.x, bell.y)
                 drawCircle(
-                    color = Color.White.copy(alpha = guideAlpha),
-                    radius = 3.2f,
-                    center = endOffset
+                    color = Color(0xFFFFE59E).copy(alpha = 0.28f + power * 0.34f),
+                    radius = bell.radius * scale * (1.42f + power * 0.25f),
+                    center = bellScreen,
+                    style = Stroke(width = 2.0f)
                 )
             }
         }

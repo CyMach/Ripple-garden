@@ -366,4 +366,78 @@ class RippleGardenSimulationTest {
         assertFalse(SecurityIntegrityHelper.isValidDateKey("2026-12-10; DROP TABLE"))
         assertFalse(SecurityIntegrityHelper.isValidDateKey("not-a-date"))
     }
+
+    @Test
+    fun creatureInteractionsEmitMusicalEventsAndPreservePuzzleIntegrity() {
+        val sim = PondSimulation()
+        sim.loadFreePond()
+
+        // 1. Direct gentle tap on a Koi triggers playful greeting + RippleCreated on step()
+        val koi = sim.koiList.first()
+        sim.spawnRipple(koi.x, koi.y, countTowardScore = false, power = 0.1f)
+        val firstFrameEvents = sim.step(1f / 60f)
+
+        assertTrue(
+            "RippleCreated must be delivered on the step following spawnRipple",
+            firstFrameEvents.any { it is SimulationEvent.RippleCreated }
+        )
+        val koiEvent = firstFrameEvents.filterIsInstance<SimulationEvent.KoiInteracted>().firstOrNull()
+        assertNotNull("Direct tap on Koi should emit KoiInteracted", koiEvent)
+        assertTrue("Gentle tap on Koi should be playful", koiEvent!!.isPlayful)
+        assertTrue("Koi shimmer glow should activate", koi.shimmerGlow > 0.5f)
+
+        // 2. Finger skim nearby invites curious koi investigation
+        val skimX = (koi.x + 0.25f).coerceIn(0.20f, 0.80f)
+        val skimY = (koi.y + 0.10f).coerceIn(0.25f, 1.30f)
+        sim.spawnSkimRipple(skimX, skimY)
+        assertTrue("Skimming near Koi should spark curiosity", sim.koiList.any { it.curiousTimer > 0f })
+
+        // 3. Direct tap on visible Dragonfly triggers joyful flutter hop instead of disappearing
+        sim.dragonfly.awayTimer = 0f
+        sim.dragonfly.presenceAlpha = 1f
+        sim.dragonfly.interactCooldown = 0f
+        sim.dragonfly.x = 0.45f
+        sim.dragonfly.y = 0.65f
+        sim.dragonfly.restTimer = 2.0f
+
+        sim.spawnRipple(0.46f, 0.66f, countTowardScore = false, power = 0f)
+        val dfEvents = sim.step(1f / 60f)
+        assertTrue(
+            "Direct tap on visible Dragonfly should emit DragonflyFluttered",
+            dfEvents.any { it is SimulationEvent.DragonflyFluttered }
+        )
+        assertTrue("Dragonfly shimmer glow should illuminate", sim.dragonfly.shimmerGlow > 0.5f)
+        assertEquals("Dragonfly should immediately take wing on greeting", 0f, sim.dragonfly.restTimer, 0.001f)
+    }
+
+    @Test
+    fun adaptiveMusicTelemetryRespondsToRipplesSeedMotionAndBlooms() {
+        val level = LevelDefinition(
+            id = 505,
+            title = "Adaptive Music Test",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 2,
+            seeds = listOf(SeedConfig(1, 0.50f, 0.80f, SeedColor.WARM_GOLD, 1)),
+            flowers = listOf(FlowerConfig(1, 0.50f, 0.58f, SeedColor.WARM_GOLD))
+        )
+        val sim = PondSimulation()
+        sim.loadLevel(level, GameMode.PUZZLE)
+
+        assertEquals(0f, sim.bloomProgressRatio, 0.001f)
+        assertEquals(0f, sim.currentMusicActivity, 0.001f)
+
+        // Spawn ripple and step: activity must rise as wave & seed glide
+        sim.spawnRipple(0.50f, 0.90f, power = 0.4f)
+        var peakActivity = 0f
+        var sawBloomFlash = false
+        repeat(180) {
+            sim.step(1f / 60f)
+            if (sim.currentMusicActivity > peakActivity) peakActivity = sim.currentMusicActivity
+            if (sim.bloomFlashIntensity > 0.2f) sawBloomFlash = true
+        }
+
+        assertTrue("Music activity should rise during active ripples and seed glide", peakActivity > 0.15f)
+        assertEquals("Bloom progress ratio should reach 1.0 when all flowers bloom", 1.0f, sim.bloomProgressRatio, 0.001f)
+        assertTrue("Bloom radiance wash should trigger on flower bloom", sawBloomFlash)
+    }
 }

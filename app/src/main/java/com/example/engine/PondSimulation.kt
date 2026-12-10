@@ -82,6 +82,31 @@ class PondSimulation {
     private var rainDropTimer: Float = 0.8f
     private var rainRng = Random(2026)
 
+    // Live zero-allocation gameplay telemetry driving adaptive procedural music
+    var currentMusicActivity: Float = 0f
+        private set
+    var currentMusicTension: Float = 0f
+        private set
+    val bloomProgressRatio: Float
+        get() {
+            if (flowers.isEmpty()) return 0f
+            var bloomed = 0
+            for (f in flowers) {
+                if (f.isBloomed) bloomed++
+            }
+            return (bloomed.toFloat() / flowers.size.toFloat()).coerceIn(0f, 1f)
+        }
+
+    // Serene pond-wide luminous radiance wash triggered on flower blooms
+    var bloomFlashIntensity: Float = 0f
+        private set
+    var bloomFlashX: Float = 0.5f
+        private set
+    var bloomFlashY: Float = 0.75f
+        private set
+    var bloomFlashColor: SeedColor = SeedColor.WARM_GOLD
+        private set
+
     private var freePondNextId = 100
     private var freePondColorCycle = 0
 
@@ -247,6 +272,9 @@ class PondSimulation {
         harmonicChainCount = 0
         maxHarmonicChain = 1
         harmonicChainTimer = 0f
+        bloomFlashIntensity = 0f
+        currentMusicActivity = 0f
+        currentMusicTension = 0f
         undoStack.clear()
         canUndo = false
     }
@@ -367,11 +395,14 @@ class PondSimulation {
             echoDepth = 0
         )
         pendingEvents.add(SimulationEvent.RippleCreated(x, y, p))
+
+        // Living creature greeting & curiosity (purely serene, never disrupts puzzle seeds)
+        interactCreaturesAt(x, y, p)
     }
 
     /**
      * Gentle finger-drag water wake for Free Pond and Home backdrop.
-     * Creates delicate smaller ripples that gently stir seeds, leaves, and koi without heavy impulse.
+     * Creates delicate smaller ripples that gently stir seeds, leaves, and invite curious koi.
      */
     fun spawnSkimRipple(x: Float, y: Float) {
         val slot = findAvailableRippleSlot()
@@ -383,6 +414,112 @@ class PondSimulation {
             lifetime = 0.95f,
             affectsSeeds = true
         )
+        attractKoiCurious(x, y, maxDist = 0.50f, duration = 3.2f)
+    }
+
+    private fun interactCreaturesAt(x: Float, y: Float, power: Float) {
+        // 1. Direct Dragonfly greeting -> joyful iridescent flutter hop!
+        if (dragonfly.presenceAlpha > 0.35f && dragonfly.interactCooldown <= 0f) {
+            val dDf = hypot(dragonfly.x - x, dragonfly.y - y)
+            if (dDf < 0.115f) {
+                dragonfly.interactCooldown = 0.75f
+                dragonfly.shimmerGlow = 1.0f
+                dragonfly.restTimer = 0f
+                pickDragonflyHopTarget(avoidX = dragonfly.x, avoidY = dragonfly.y)
+                spawnDecorativeWaterKiss(dragonfly.x, dragonfly.y, SeedColor.PALE_CYAN, maxRadius = 0.22f)
+                spawnCreatureSparkles(dragonfly.x, dragonfly.y, count = 6, color = SeedColor.PALE_CYAN)
+                pendingEvents.add(SimulationEvent.DragonflyFluttered(dragonfly.x, dragonfly.y))
+            }
+        }
+
+        // 2. Direct Koi greeting (playful shimmer swirl) OR medium-range gentle curiosity
+        for (koi in koiList) {
+            val dx = koi.x - x
+            val dy = koi.y - y
+            val dist = hypot(dx, dy)
+            val greetRadius = koi.size * 1.25f
+            if (dist < greetRadius && koi.interactCooldown <= 0f) {
+                koi.interactCooldown = 0.65f
+                koi.shimmerGlow = 1.0f
+                koi.curiousTimer = 0f
+                val isPlayful = power < 0.55f
+                if (isPlayful) {
+                    // Graceful playful arc swirl + decorative pearl kiss ring (never pushes seeds)
+                    koi.heading = wrapAngle(koi.heading + (if (koi.variant % 2 == 0) 0.78f else -0.78f))
+                    koi.speed = (koi.baseSpeed * 2.15f).coerceAtMost(0.14f)
+                    val sparkleColor = when (koi.variant % 3) {
+                        0 -> SeedColor.SOFT_PINK
+                        1 -> SeedColor.WARM_GOLD
+                        else -> SeedColor.PALE_CYAN
+                    }
+                    spawnDecorativeWaterKiss(koi.x, koi.y, sparkleColor, maxRadius = 0.24f)
+                    spawnCreatureSparkles(koi.x, koi.y, count = 5, color = sparkleColor)
+                } else {
+                    val away = if (dist > 0.005f) atan2(dy, dx) else koi.heading + 1.4f
+                    koi.heading = wrapAngle(away)
+                    koi.speed = (koi.baseSpeed * 2.45f).coerceAtMost(0.16f)
+                }
+                pendingEvents.add(SimulationEvent.KoiInteracted(koi.x, koi.y, koi.variant, isPlayful))
+            } else if (dist in greetRadius..0.46f && power < 0.52f) {
+                // Gentle ripple invites nearby koi to glide over curiously and investigate
+                koi.curiousTargetX = x.coerceIn(0.14f, POND_WIDTH - 0.14f)
+                koi.curiousTargetY = y.coerceIn(0.20f, POND_HEIGHT - 0.18f)
+                koi.curiousTimer = 3.8f
+            }
+        }
+    }
+
+    private fun attractKoiCurious(x: Float, y: Float, maxDist: Float, duration: Float) {
+        val clampedX = x.coerceIn(0.14f, POND_WIDTH - 0.14f)
+        val clampedY = y.coerceIn(0.20f, POND_HEIGHT - 0.18f)
+        var closest: KoiEntity? = null
+        var bestDist = maxDist
+        for (koi in koiList) {
+            val d = hypot(koi.x - clampedX, koi.y - clampedY)
+            if (d < bestDist) {
+                bestDist = d
+                closest = koi
+            }
+        }
+        closest?.let {
+            it.curiousTargetX = clampedX
+            it.curiousTargetY = clampedY
+            it.curiousTimer = duration
+        }
+    }
+
+    private fun spawnDecorativeWaterKiss(x: Float, y: Float, color: SeedColor, maxRadius: Float) {
+        val slot = findAvailableRippleSlot()
+        slot.spawn(
+            x = x,
+            y = y,
+            strength = 0.16f,
+            maxRadius = maxRadius,
+            lifetime = 0.95f,
+            affectsSeeds = false,
+            tintColor = color
+        )
+    }
+
+    private fun spawnCreatureSparkles(x: Float, y: Float, count: Int, color: SeedColor) {
+        var spawned = 0
+        for (p in burstPool) {
+            if (!p.active) {
+                val angle = (spawned.toFloat() / count.coerceAtLeast(1)) * (2f * PI.toFloat()) + elapsedTime * 0.6f
+                val speed = 0.045f + (spawned % 3) * 0.022f
+                p.spawn(
+                    x = x,
+                    y = y,
+                    vx = cos(angle) * speed,
+                    vy = sin(angle) * speed,
+                    lifetime = 0.62f + (spawned % 3) * 0.16f,
+                    size = 0.0055f + (spawned % 2) * 0.003f,
+                    color = color
+                )
+                spawned++
+                if (spawned >= count) break
+            }
+        }
     }
 
     private fun spawnBloomWave(x: Float, y: Float, color: SeedColor) {
@@ -391,8 +528,8 @@ class PondSimulation {
             x = x,
             y = y,
             strength = 0.35f,
-            maxRadius = 0.52f,
-            lifetime = 1.45f,
+            maxRadius = 0.56f,
+            lifetime = 1.55f,
             affectsSeeds = false, // Pure visual & ambient wave so it never disrupts other puzzle seeds
             tintColor = color
         )
@@ -633,7 +770,10 @@ class PondSimulation {
     fun step(rawDt: Float, reducedMotion: Boolean = false): List<SimulationEvent> {
         val dt = rawDt.coerceIn(0.0001f, 0.05f)
         elapsedTime += dt
-        pendingEvents.clear()
+
+        if (bloomFlashIntensity > 0f) {
+            bloomFlashIntensity = (bloomFlashIntensity - dt * 1.05f).coerceAtLeast(0f)
+        }
 
         updateMovingLilyPads(dt, reducedMotion)
         updateCurrentZones(dt, reducedMotion)
@@ -649,9 +789,45 @@ class PondSimulation {
         updateDragonfly(dt, reducedMotion)
         updateAmbientLife(dt, reducedMotion)
         updateBurstParticles(dt)
+        updateAdaptiveMusicMetrics(dt)
         checkLevelCompletion(dt)
 
-        return if (pendingEvents.isEmpty()) emptyList() else pendingEvents.toList()
+        if (pendingEvents.isEmpty()) return emptyList()
+        val emitted = pendingEvents.toList()
+        pendingEvents.clear()
+        return emitted
+    }
+
+    private fun updateAdaptiveMusicMetrics(dt: Float) {
+        var speedSum = 0f
+        var maxAttract = 0f
+        for (seed in seeds) {
+            if (seed.captureState == CaptureState.FREE) {
+                val spd = hypot(seed.vx, seed.vy)
+                speedSum += (spd / seed.maxSpeed.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+                if (seed.attractStrength > maxAttract) {
+                    maxAttract = seed.attractStrength
+                }
+            } else if (seed.captureState == CaptureState.CAPTURING) {
+                maxAttract = 1f
+                speedSum += 0.65f
+            }
+        }
+
+        var activeRipples = 0
+        for (r in ripplePool) {
+            if (r.active && r.affectsSeeds) activeRipples++
+        }
+
+        val targetActivity = (speedSum * 0.42f + activeRipples * 0.16f + (if (currents.isNotEmpty()) 0.08f else 0f))
+            .coerceIn(0f, 1f)
+        val chainBoost = if (harmonicChainTimer > 0f) 0.55f else 0f
+        val targetTension = maxOf(maxAttract, chainBoost).coerceIn(0f, 1f)
+
+        val actRate = if (targetActivity > currentMusicActivity) 3.2f else 0.75f
+        val tenRate = if (targetTension > currentMusicTension) 4.0f else 1.2f
+        currentMusicActivity += (targetActivity - currentMusicActivity) * (dt * actRate).coerceAtMost(1f)
+        currentMusicTension += (targetTension - currentMusicTension) * (dt * tenRate).coerceAtMost(1f)
     }
 
     private fun updateSoftRain(dt: Float) {
@@ -705,6 +881,9 @@ class PondSimulation {
             if (pad.moveRangeX != 0f || pad.moveRangeY != 0f) {
                 pad.x = pad.baseX + sin(pad.phase) * pad.moveRangeX
                 pad.y = pad.baseY + cos(pad.phase * 0.8f) * pad.moveRangeY
+            }
+            if (pad.rippleBob > 0f) {
+                pad.rippleBob = (pad.rippleBob - dt * 1.6f).coerceAtLeast(0f)
             }
         }
     }
@@ -827,7 +1006,36 @@ class PondSimulation {
                 }
             }
 
-            // Gently startle nearby underwater koi so they swish peacefully away from ripples
+            // Buoyant ripple bobbing as waves pass beneath lily pads
+            for (i in lilyPads.indices) {
+                val bit = 1L shl (i % 62)
+                if ((ripple.affectedPadMask and bit) != 0L) continue
+                val pad = lilyPads[i]
+                val dist = hypot(pad.x - ripple.originX, pad.y - ripple.originY)
+                if (dist <= ripple.maxRadius && ripple.radius >= dist - pad.radius) {
+                    ripple.affectedPadMask = ripple.affectedPadMask or bit
+                    pad.rippleBob = 1.0f
+                }
+            }
+
+            // Gently swirl fireflies / ambient motes in the air above expanding ripples
+            for (i in motes.indices) {
+                val bit = 1L shl (i % 62)
+                if ((ripple.affectedMoteMask and bit) != 0L) continue
+                val mote = motes[i]
+                val dx = mote.x - ripple.originX
+                val dy = mote.y - ripple.originY
+                val dist = hypot(dx, dy)
+                if (dist <= ripple.maxRadius * 0.72f && ripple.radius >= dist && dist > 0.008f) {
+                    ripple.affectedMoteMask = ripple.affectedMoteMask or bit
+                    val nx = dx / dist
+                    val ny = dy / dist
+                    mote.vx = (mote.vx + (nx * 0.032f - ny * 0.018f)).coerceIn(-0.07f, 0.07f)
+                    mote.vy = (mote.vy + (ny * 0.032f + nx * 0.018f)).coerceIn(-0.07f, 0.07f)
+                }
+            }
+
+            // Living underwater koi response: curious toward gentle waves, graceful shimmer dart from strong close waves
             for (i in koiList.indices) {
                 val bit = 1L shl (i % 62)
                 if ((ripple.affectedKoiMask and bit) != 0L) continue
@@ -835,13 +1043,25 @@ class PondSimulation {
                 val dx = koi.x - ripple.originX
                 val dy = koi.y - ripple.originY
                 val dist = hypot(dx, dy)
-                if (dist <= ripple.maxRadius * 0.75f && ripple.radius >= dist && dist > 0.01f) {
+                if (dist <= ripple.maxRadius * 0.78f && ripple.radius >= dist && dist > 0.01f) {
                     ripple.affectedKoiMask = ripple.affectedKoiMask or bit
-                    val awayAngle = atan2(dy, dx)
-                    val diff = wrapAngle(awayAngle - koi.heading)
-                    koi.heading += diff * 0.42f
-                    koi.speed = (koi.baseSpeed * 2.25f).coerceAtMost(0.15f)
-                    koi.shimmerGlow = 1.0f
+                    if (ripple.affectsSeeds && (ripple.strength > 0.80f || dist < 0.22f)) {
+                        val awayAngle = atan2(dy, dx)
+                        val diff = wrapAngle(awayAngle - koi.heading)
+                        koi.heading += diff * 0.45f
+                        koi.speed = (koi.baseSpeed * 2.25f).coerceAtMost(0.15f)
+                        koi.shimmerGlow = 1.0f
+                        koi.curiousTimer = 0f
+                        if (koi.interactCooldown <= 0f && dist < 0.24f) {
+                            koi.interactCooldown = 0.80f
+                            pendingEvents.add(SimulationEvent.KoiInteracted(koi.x, koi.y, koi.variant, isPlayful = false))
+                        }
+                    } else if (koi.curiousTimer <= 0.4f && dist > koi.size * 1.2f) {
+                        koi.curiousTargetX = ripple.originX.coerceIn(0.14f, POND_WIDTH - 0.14f)
+                        koi.curiousTargetY = ripple.originY.coerceIn(0.20f, POND_HEIGHT - 0.18f)
+                        koi.curiousTimer = 3.2f
+                        koi.shimmerGlow = maxOf(koi.shimmerGlow, 0.45f)
+                    }
                 }
             }
         }
@@ -858,53 +1078,94 @@ class PondSimulation {
         }
     }
 
+    private fun pickDragonflyHopTarget(avoidX: Float, avoidY: Float) {
+        // Prefer visiting open bloomed flowers, then calm lily pads, then a sunlit quadrant
+        var bestX = 0.26f + ((elapsedTime * 0.31f + 0.19f) % 0.48f)
+        var bestY = 0.34f + ((elapsedTime * 0.47f + 0.27f) % 0.78f)
+        var bestScore = -1f
+
+        for (flower in flowers) {
+            if (!flower.isBloomed) continue
+            val d = hypot(flower.x - avoidX, flower.y - avoidY)
+            if (d > 0.16f && d > bestScore) {
+                bestScore = d
+                bestX = flower.x
+                bestY = flower.y
+            }
+        }
+        if (bestScore < 0f) {
+            for (pad in lilyPads) {
+                if (pad.isObstacle) continue
+                val d = hypot(pad.x - avoidX, pad.y - avoidY)
+                if (d > 0.16f && d > bestScore) {
+                    bestScore = d
+                    bestX = pad.x
+                    bestY = pad.y
+                }
+            }
+        }
+        dragonfly.targetX = bestX
+        dragonfly.targetY = bestY
+    }
+
     private fun updateDragonfly(dt: Float, reducedMotion: Boolean) {
         if (reducedMotion) {
             dragonfly.presenceAlpha = (dragonfly.presenceAlpha - dt * 1.5f).coerceAtLeast(0f)
             return
         }
-        dragonfly.wingPhase += dt * (if (dragonfly.restTimer > 0f) 6f else 48f)
+        if (dragonfly.shimmerGlow > 0f) {
+            dragonfly.shimmerGlow = (dragonfly.shimmerGlow - dt * 0.95f).coerceAtLeast(0f)
+        }
+        if (dragonfly.interactCooldown > 0f) {
+            dragonfly.interactCooldown = (dragonfly.interactCooldown - dt).coerceAtLeast(0f)
+        }
+        dragonfly.wingPhase += dt * (if (dragonfly.restTimer > 0f) 7f else 52f)
 
         if (dragonfly.awayTimer > 0f) {
             dragonfly.awayTimer -= dt
             dragonfly.presenceAlpha = (dragonfly.presenceAlpha - dt * 1.2f).coerceAtLeast(0f)
             if (dragonfly.awayTimer <= 0f) {
-                // Re-enter from pond edge toward a lily pad or calm quadrant
+                // Re-enter from pond edge toward a bloomed flower, lily pad, or calm quadrant
                 val fromLeft = ((elapsedTime * 7f).toInt() % 2 == 0)
                 dragonfly.x = if (fromLeft) -0.10f else POND_WIDTH + 0.10f
                 dragonfly.y = 0.28f + ((elapsedTime * 0.37f) % 0.90f)
-                val pad = lilyPads.firstOrNull { !it.isObstacle }
-                if (pad != null) {
-                    dragonfly.targetX = pad.x
-                    dragonfly.targetY = pad.y
-                } else {
-                    dragonfly.targetX = 0.28f + ((elapsedTime * 0.29f) % 0.46f)
-                    dragonfly.targetY = 0.36f + ((elapsedTime * 0.43f) % 0.72f)
-                }
+                pickDragonflyHopTarget(avoidX = dragonfly.x, avoidY = dragonfly.y)
             }
             return
         }
 
-        dragonfly.presenceAlpha = (dragonfly.presenceAlpha + dt * 1.4f).coerceAtMost(1f)
+        dragonfly.presenceAlpha = (dragonfly.presenceAlpha + dt * 1.5f).coerceAtMost(1f)
 
-        // Check if any active ripple startles the resting dragonfly
-        for (r in ripplePool) {
-            if (!r.active) continue
-            val d = hypot(dragonfly.x - r.originX, dragonfly.y - r.originY)
-            if (d < r.radius + 0.08f && d < 0.36f) {
-                dragonfly.restTimer = 0f
-                dragonfly.targetX = if (dragonfly.x < 0.5f) -0.22f else POND_WIDTH + 0.22f
-                dragonfly.targetY = (dragonfly.y - 0.18f).coerceIn(0.10f, POND_HEIGHT - 0.10f)
-                break
+        // When a ripple approaches a resting dragonfly, flutter playfully to another blossom/pad!
+        if (dragonfly.restTimer > 0f) {
+            for (r in ripplePool) {
+                if (!r.active) continue
+                val d = hypot(dragonfly.x - r.originX, dragonfly.y - r.originY)
+                if (d < r.radius + 0.08f && d < 0.34f) {
+                    dragonfly.restTimer = 0f
+                    dragonfly.shimmerGlow = 0.75f
+                    if (r.strength > 0.85f) {
+                        dragonfly.targetX = if (dragonfly.x < 0.5f) -0.22f else POND_WIDTH + 0.22f
+                        dragonfly.targetY = (dragonfly.y - 0.18f).coerceIn(0.10f, POND_HEIGHT - 0.10f)
+                    } else {
+                        pickDragonflyHopTarget(avoidX = dragonfly.x, avoidY = dragonfly.y)
+                    }
+                    break
+                }
             }
         }
 
         if (dragonfly.restTimer > 0f) {
             dragonfly.restTimer -= dt
             if (dragonfly.restTimer <= 0f) {
-                // Gracefully depart past pond edge
-                dragonfly.targetX = if (dragonfly.x < 0.5f) POND_WIDTH + 0.22f else -0.22f
-                dragonfly.targetY = 0.22f + ((elapsedTime * 0.51f) % 0.96f)
+                // Either hop to a bloomed blossom or glide peacefully off the pond
+                val hasBlooms = flowers.any { it.isBloomed }
+                if (hasBlooms && ((elapsedTime * 3f).toInt() % 2 == 0)) {
+                    pickDragonflyHopTarget(avoidX = dragonfly.x, avoidY = dragonfly.y)
+                } else {
+                    dragonfly.targetX = if (dragonfly.x < 0.5f) POND_WIDTH + 0.22f else -0.22f
+                    dragonfly.targetY = 0.22f + ((elapsedTime * 0.51f) % 0.96f)
+                }
             }
             return
         }
@@ -912,16 +1173,16 @@ class PondSimulation {
         val dx = dragonfly.targetX - dragonfly.x
         val dy = dragonfly.targetY - dragonfly.y
         val dist = hypot(dx, dy)
-        if (dist < 0.025f) {
+        if (dist < 0.028f) {
             if (dragonfly.targetX < 0f || dragonfly.targetX > POND_WIDTH) {
-                dragonfly.awayTimer = 7.5f + ((elapsedTime * 1.3f) % 6.0f)
+                dragonfly.awayTimer = 3.6f + ((elapsedTime * 1.3f) % 2.8f)
             } else {
-                dragonfly.restTimer = 3.2f + ((elapsedTime * 0.7f) % 2.4f)
+                dragonfly.restTimer = 3.0f + ((elapsedTime * 0.7f) % 2.4f)
             }
         } else {
             val desiredHeading = atan2(dy, dx)
-            dragonfly.heading = wrapAngle(dragonfly.heading + wrapAngle(desiredHeading - dragonfly.heading) * (dt * 6.5f).coerceAtMost(1f))
-            val speed = (0.14f + dist * 0.42f).coerceIn(0.14f, 0.48f)
+            dragonfly.heading = wrapAngle(dragonfly.heading + wrapAngle(desiredHeading - dragonfly.heading) * (dt * 7.2f).coerceAtMost(1f))
+            val speed = (0.16f + dist * 0.46f).coerceIn(0.16f, 0.54f)
             dragonfly.x += cos(dragonfly.heading) * speed * dt
             dragonfly.y += sin(dragonfly.heading) * speed * dt
         }
@@ -930,13 +1191,17 @@ class PondSimulation {
     private fun updateKoiFish(dt: Float, reducedMotion: Boolean) {
         val pace = if (reducedMotion) 0.35f else 1.0f
         for (koi in koiList) {
+            if (koi.interactCooldown > 0f) {
+                koi.interactCooldown = (koi.interactCooldown - dt).coerceAtLeast(0f)
+            }
             // Relax boosted speed smoothly back to leisurely cruise speed
-            koi.speed += (koi.baseSpeed - koi.speed) * (dt * 1.4f).coerceAtMost(1f)
+            val cruiseTarget = if (koi.curiousTimer > 0f) koi.baseSpeed * 1.45f else koi.baseSpeed
+            koi.speed += (cruiseTarget - koi.speed) * (dt * 1.5f).coerceAtMost(1f)
             if (koi.shimmerGlow > 0f) {
-                koi.shimmerGlow = (koi.shimmerGlow - dt * 0.9f).coerceAtLeast(0f)
+                koi.shimmerGlow = (koi.shimmerGlow - dt * 0.85f).coerceAtLeast(0f)
             }
 
-            // Gentle wandering turns + soft steer back toward pond interior
+            // Gentle wandering turns, curious investigation, + soft steer back toward pond interior
             koi.turnTimer -= dt
             if (koi.turnTimer <= 0f) {
                 koi.turnTimer = 2.6f + (koi.variant * 0.9f)
@@ -944,9 +1209,23 @@ class PondSimulation {
             }
 
             var steer = koi.turnTargetOffset * dt * 0.65f
-            if (koi.x < 0.16f || koi.x > POND_WIDTH - 0.16f || koi.y < 0.22f || koi.y > POND_HEIGHT - 0.22f) {
+            if (koi.curiousTimer > 0f) {
+                koi.curiousTimer = (koi.curiousTimer - dt).coerceAtLeast(0f)
+                val cdx = koi.curiousTargetX - koi.x
+                val cdy = koi.curiousTargetY - koi.y
+                val cDist = hypot(cdx, cdy)
+                if (cDist > 0.085f) {
+                    val toTarget = atan2(cdy, cdx)
+                    steer = wrapAngle(toTarget - koi.heading) * dt * 2.35f
+                } else {
+                    // Gently orbit around the ripple or newly bloomed lotus!
+                    val orbitDir = if (koi.variant % 2 == 0) 1f else -1f
+                    steer = orbitDir * dt * 1.45f
+                }
+            }
+            if (koi.x < 0.14f || koi.x > POND_WIDTH - 0.14f || koi.y < 0.20f || koi.y > POND_HEIGHT - 0.20f) {
                 val toCenter = atan2(POND_HEIGHT * 0.5f - koi.y, POND_WIDTH * 0.5f - koi.x)
-                steer += wrapAngle(toCenter - koi.heading) * dt * 0.95f
+                steer += wrapAngle(toCenter - koi.heading) * dt * 1.05f
             }
 
             koi.heading = wrapAngle(koi.heading + steer * pace)
@@ -997,12 +1276,20 @@ class PondSimulation {
                 CaptureState.COLLECTED -> continue
 
                 CaptureState.CAPTURING -> {
-                    seed.captureProgress = (seed.captureProgress + dt / 0.48f).coerceAtMost(1f)
-                    val eased = 1f - (1f - seed.captureProgress).pow(3f)
-                    seed.x = seed.captureStartX + (seed.captureTargetX - seed.captureStartX) * eased
-                    seed.y = seed.captureStartY + (seed.captureTargetY - seed.captureStartY) * eased
+                    seed.captureProgress = (seed.captureProgress + dt / 0.46f).coerceAtMost(1f)
+                    val p = seed.captureProgress
+                    val eased = 1f - (1f - p).pow(3f)
+                    val baseX = seed.captureStartX + (seed.captureTargetX - seed.captureStartX) * eased
+                    val baseY = seed.captureStartY + (seed.captureTargetY - seed.captureStartY) * eased
+                    // Delicate curved spiral sweep into the flower's heart
+                    val arcOffset = sin(p * PI.toFloat()) * 0.024f * (1f - p * 0.4f) * seed.captureSpiralSign
+                    val dx = seed.captureTargetX - seed.captureStartX
+                    val dy = seed.captureTargetY - seed.captureStartY
+                    val dLen = hypot(dx, dy).coerceAtLeast(0.001f)
+                    seed.x = baseX - (dy / dLen) * arcOffset
+                    seed.y = baseY + (dx / dLen) * arcOffset
                     seed.trailSampleTimer += dt
-                    if (seed.trailSampleTimer >= 0.022f) {
+                    if (seed.trailSampleTimer >= 0.018f) {
                         seed.trailSampleTimer = 0f
                         seed.recordTrailPoint()
                     }
@@ -1258,6 +1545,7 @@ class PondSimulation {
                 seed.captureStartY = seed.y
                 seed.captureTargetX = flower.x
                 seed.captureTargetY = flower.y
+                seed.captureSpiralSign = if ((seed.vx * (flower.y - seed.y) - seed.vy * (flower.x - seed.x)) >= 0f) 1f else -1f
                 seed.vx = 0f
                 seed.vy = 0f
                 seed.attractStrength = 0f
@@ -1265,6 +1553,12 @@ class PondSimulation {
                 flower.isBloomed = true
                 flower.moonAwakening = 1f
                 flower.pulseTimer = 1f
+
+                // Serene bloom radiance wash across the water
+                bloomFlashIntensity = 1.0f
+                bloomFlashX = flower.x
+                bloomFlashY = flower.y
+                bloomFlashColor = flower.color
 
                 // Track Harmonic Bloom Chains when multiple flowers bloom in rhythm
                 if (harmonicChainTimer > 0f) {
@@ -1279,6 +1573,12 @@ class PondSimulation {
                 harmonicChainTimer = 2.6f
                 lastBloomedX = flower.x
                 lastBloomedY = flower.y
+
+                // Invite the nearest koi & dragonfly to celebrate the new blossom!
+                attractKoiCurious(flower.x, flower.y, maxDist = 0.72f, duration = 4.6f)
+                if (dragonfly.presenceAlpha > 0.25f && dragonfly.restTimer > 0.4f) {
+                    dragonfly.restTimer = 0.25f
+                }
 
                 spawnBloomBurst(flower.x, flower.y, flower.color)
                 spawnBloomWave(flower.x, flower.y, flower.color)
@@ -1375,10 +1675,13 @@ class PondSimulation {
             if (leaf.y > POND_HEIGHT + 0.05f) leaf.y = -0.05f
         }
 
+        val moteDamp = 0.982.pow((dt * 60f).toDouble()).toFloat()
         for (mote in motes) {
             mote.phase += dt * mote.speedFactor * speedScale
-            mote.x += (mote.vx + sin(mote.phase) * 0.008f) * dt * speedScale
-            mote.y += (mote.vy + cos(mote.phase * 0.7f) * 0.008f) * dt * speedScale
+            mote.vx *= moteDamp
+            mote.vy *= moteDamp
+            mote.x += (mote.vx + sin(mote.phase) * 0.011f) * dt * speedScale
+            mote.y += (mote.vy + cos(mote.phase * 0.7f) * 0.011f) * dt * speedScale
 
             if (mote.x < -0.04f) mote.x = POND_WIDTH + 0.04f
             if (mote.x > POND_WIDTH + 0.04f) mote.x = -0.04f

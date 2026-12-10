@@ -98,6 +98,8 @@ fun GameScreen(
     frameTickProvider: () -> Long,
     onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
+    onTouchContact: (Float, Float) -> Unit = { _, _ -> },
+    onChargePeak: (Float) -> Unit = {},
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onReset: () -> Unit,
@@ -136,6 +138,8 @@ fun GameScreen(
             enableChargeRipple = allowCharge,
             onPondTap = onPondTap,
             onPondSkim = if (allowSkim) onPondSkim else null,
+            onTouchContact = onTouchContact,
+            onChargePeak = if (allowCharge) onChargePeak else null,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -192,6 +196,7 @@ fun GameScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                val withinGuide = uiState.recommendedRipples > 0 && uiState.rippleCount <= uiState.recommendedRipples
                                 val subText = if (uiState.recommendedRipples > 0) {
                                     "Ripples ${uiState.rippleCount}  •  Guide ${uiState.recommendedRipples}"
                                 } else {
@@ -200,15 +205,27 @@ fun GameScreen(
                                 Text(
                                     text = subText,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MutedMistText
+                                    color = if (withinGuide && uiState.rippleCount > 0) WarmGoldAccent.copy(alpha = 0.92f) else MutedMistText
                                 )
                                 if (uiState.totalFlowerCount > 1) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         for (idx in 0 until uiState.totalFlowerCount.coerceAtMost(5)) {
                                             val isBloomed = idx < uiState.bloomedFlowerCount
+                                            val dotScale by animateFloatAsState(
+                                                targetValue = if (isBloomed) 1.25f else 0.92f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                ),
+                                                label = "hud_bloom_dot_$idx"
+                                            )
                                             Box(
                                                 modifier = Modifier
-                                                    .size(6.dp)
+                                                    .size(7.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = dotScale
+                                                        scaleY = dotScale
+                                                    }
                                                     .background(
                                                         color = if (isBloomed) WarmGoldAccent else Color(0x3CFFFFFF),
                                                         shape = CircleShape
@@ -768,6 +785,25 @@ private fun CompletionOverlay(
                 modifier = Modifier.padding(26.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(WarmGoldAccent.copy(alpha = 0.34f), Color.Transparent)
+                            ),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Spa,
+                        contentDescription = null,
+                        tint = WarmGoldAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = when {
                         result.isDaily -> "Daily Pond Bloomed"
