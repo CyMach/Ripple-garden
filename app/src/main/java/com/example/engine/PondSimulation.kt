@@ -43,6 +43,7 @@ class PondSimulation {
     // Object pools
     val ripplePool = Array(32) { RippleEntity() }
     val burstPool = Array(84) { BurstParticleEntity() }
+    val harmonicArcPool = Array(6) { HarmonicArcEntity() }
 
     private val undoStack = ArrayDeque<PondSnapshot>()
     private val pendingEvents = mutableListOf<SimulationEvent>()
@@ -66,6 +67,20 @@ class PondSimulation {
 
     var canUndo: Boolean = false
         private set
+
+    // Harmonic Bloom combo tracking (when multiple flowers bloom in rhythm)
+    var harmonicChainCount: Int = 0
+        private set
+    var maxHarmonicChain: Int = 1
+        private set
+    private var harmonicChainTimer: Float = 0f
+    private var lastBloomedX: Float = 0f
+    private var lastBloomedY: Float = 0f
+
+    // Free Pond gentle ambient rain weather toggle
+    var softRainEnabled: Boolean = false
+    private var rainDropTimer: Float = 0.8f
+    private var rainRng = Random(2026)
 
     private var freePondNextId = 100
     private var freePondColorCycle = 0
@@ -195,7 +210,8 @@ class PondSimulation {
                     radius = cz.radius,
                     dirX = cz.dirX / len,
                     dirY = cz.dirY / len,
-                    strength = cz.strength
+                    strength = cz.strength,
+                    swirl = cz.swirl
                 )
             )
         }
@@ -228,6 +244,9 @@ class PondSimulation {
         levelCompleteDelay = 0f
         completionEmitted = false
         activeHint = null
+        harmonicChainCount = 0
+        maxHarmonicChain = 1
+        harmonicChainTimer = 0f
         undoStack.clear()
         canUndo = false
     }
@@ -323,6 +342,7 @@ class PondSimulation {
         bells.clear()
         for (r in ripplePool) r.active = false
         for (p in burstPool) p.active = false
+        for (a in harmonicArcPool) a.active = false
         pendingEvents.clear()
     }
 
@@ -340,8 +360,8 @@ class PondSimulation {
         slot.spawn(
             x = x,
             y = y,
-            strength = 0.62f + p * 0.34f,
-            maxRadius = 0.68f + p * 0.22f,
+            strength = 0.66f + p * 0.38f,
+            maxRadius = 0.72f + p * 0.24f,
             lifetime = 1.35f + p * 0.35f,
             affectsSeeds = true,
             echoDepth = 0
@@ -456,6 +476,26 @@ class PondSimulation {
                 dirX = cos(angle),
                 dirY = sin(angle),
                 strength = 0.20f
+            )
+        )
+        freePondNextId++
+        spawnRipple(x, y, countTowardScore = false)
+    }
+
+    fun placeFreePondEddy(x: Float, y: Float) {
+        if (currents.size >= 5) {
+            currents.removeAt(0)
+        }
+        val swirlDir = if (freePondNextId % 2 == 0) 1f else -1f
+        currents.add(
+            CurrentZoneEntity(
+                x = x.coerceIn(0.16f, 0.84f),
+                y = y.coerceIn(0.22f, POND_HEIGHT - 0.22f),
+                radius = 0.16f,
+                dirX = 1f,
+                dirY = 0f,
+                strength = 0.24f,
+                swirl = swirlDir
             )
         )
         freePondNextId++
@@ -597,11 +637,14 @@ class PondSimulation {
 
         updateMovingLilyPads(dt, reducedMotion)
         updateCurrentZones(dt, reducedMotion)
+        updateSoftRain(dt)
         updateRipplesAndForces(dt)
         updateSeeds(dt, reducedMotion)
         updateFlowers(dt)
         updateGlowPlants(dt)
         updateResonanceBells(dt)
+        updateStones(dt)
+        updateHarmonicArcs(dt)
         updateKoiFish(dt, reducedMotion)
         updateDragonfly(dt, reducedMotion)
         updateAmbientLife(dt, reducedMotion)
@@ -609,6 +652,50 @@ class PondSimulation {
         checkLevelCompletion(dt)
 
         return if (pendingEvents.isEmpty()) emptyList() else pendingEvents.toList()
+    }
+
+    private fun updateSoftRain(dt: Float) {
+        if (!softRainEnabled || mode != GameMode.FREE_POND) return
+        rainDropTimer -= dt
+        if (rainDropTimer <= 0f) {
+            rainDropTimer = 0.72f + rainRng.nextFloat() * 1.15f
+            val rx = 0.10f + rainRng.nextFloat() * (POND_WIDTH - 0.20f)
+            val ry = 0.16f + rainRng.nextFloat() * (POND_HEIGHT - 0.30f)
+            val slot = findAvailableRippleSlot()
+            slot.spawn(
+                x = rx,
+                y = ry,
+                strength = 0.12f,
+                maxRadius = 0.24f,
+                lifetime = 1.05f,
+                affectsSeeds = false
+            )
+            pendingEvents.add(SimulationEvent.SoftRaindrop(rx, ry))
+        }
+    }
+
+    private fun updateStones(dt: Float) {
+        for (stone in stones) {
+            if (stone.shimmerIntensity > 0f) {
+                stone.shimmerIntensity = (stone.shimmerIntensity - dt * 1.3f).coerceAtLeast(0f)
+            }
+        }
+    }
+
+    private fun updateHarmonicArcs(dt: Float) {
+        if (harmonicChainTimer > 0f) {
+            harmonicChainTimer = (harmonicChainTimer - dt).coerceAtLeast(0f)
+            if (harmonicChainTimer <= 0f) {
+                harmonicChainCount = 0
+            }
+        }
+        for (arc in harmonicArcPool) {
+            if (!arc.active) continue
+            arc.age += dt
+            if (arc.age >= arc.lifetime) {
+                arc.active = false
+            }
+        }
     }
 
     private fun updateMovingLilyPads(dt: Float, reducedMotion: Boolean) {
@@ -652,18 +739,30 @@ class PondSimulation {
                     if (dist <= ripple.maxRadius && ripple.radius >= dist - seed.radius) {
                         ripple.affectedSeedMask = ripple.affectedSeedMask or maskBit
                         val normalizedDist = (dist / ripple.maxRadius).coerceIn(0f, 1f)
-                        val falloff = (1f - normalizedDist).pow(1.28f)
+                        val falloff = (1f - normalizedDist).pow(1.16f)
                         if (falloff > 0.02f && dist > 0.004f) {
                             val nx = dx / dist
                             val ny = dy / dist
                             val impulse = (ripple.strength * falloff) / seed.mass.coerceAtLeast(0.4f)
                             seed.vx += nx * impulse
                             seed.vy += ny * impulse
-                            seed.pulseGlow = (seed.pulseGlow + falloff * 0.85f).coerceAtMost(1f)
+                            seed.pulseGlow = (seed.pulseGlow + falloff * 0.90f).coerceAtMost(1f)
                             clampSeedSpeed(seed)
                             pendingEvents.add(SimulationEvent.SeedNudged(falloff))
                         }
                     }
+                }
+            }
+
+            // Wet waterline shimmer as ripples wash past river stones
+            for (i in stones.indices) {
+                val bit = 1L shl (i % 62)
+                if ((ripple.affectedStoneMask and bit) != 0L) continue
+                val st = stones[i]
+                val dist = hypot(st.x - ripple.originX, st.y - ripple.originY)
+                if (dist <= ripple.maxRadius && ripple.radius >= dist - st.radius) {
+                    ripple.affectedStoneMask = ripple.affectedStoneMask or bit
+                    st.shimmerIntensity = 1.0f
                 }
             }
 
@@ -741,7 +840,8 @@ class PondSimulation {
                     val awayAngle = atan2(dy, dx)
                     val diff = wrapAngle(awayAngle - koi.heading)
                     koi.heading += diff * 0.42f
-                    koi.speed = (koi.baseSpeed * 2.15f).coerceAtMost(0.14f)
+                    koi.speed = (koi.baseSpeed * 2.25f).coerceAtMost(0.15f)
+                    koi.shimmerGlow = 1.0f
                 }
             }
         }
@@ -832,6 +932,9 @@ class PondSimulation {
         for (koi in koiList) {
             // Relax boosted speed smoothly back to leisurely cruise speed
             koi.speed += (koi.baseSpeed - koi.speed) * (dt * 1.4f).coerceAtMost(1f)
+            if (koi.shimmerGlow > 0f) {
+                koi.shimmerGlow = (koi.shimmerGlow - dt * 0.9f).coerceAtLeast(0f)
+            }
 
             // Gentle wandering turns + soft steer back toward pond interior
             koi.turnTimer -= dt
@@ -916,16 +1019,34 @@ class PondSimulation {
                         if (dist < cz.radius) {
                             val t = (dist / cz.radius).coerceIn(0f, 1f)
                             val weight = 1f - t * t
-                            seed.vx += cz.dirX * cz.strength * weight * dt / seed.mass
-                            seed.vy += cz.dirY * cz.strength * weight * dt / seed.mass
+                            if (cz.swirl != 0f && dist > 0.008f) {
+                                // Smooth swirling eddy: tangential orbital glide + subtle gentle centering
+                                val invD = 1f / dist
+                                val tx = -dy * invD * cz.swirl
+                                val ty = dx * invD * cz.swirl
+                                val radialPull = if (t > 0.42f) -0.18f else 0.12f
+                                val fx = tx + (dx * invD) * radialPull
+                                val fy = ty + (dy * invD) * radialPull
+                                seed.vx += fx * cz.strength * weight * dt / seed.mass
+                                seed.vy += fy * cz.strength * weight * dt / seed.mass
+                            } else {
+                                seed.vx += cz.dirX * cz.strength * weight * dt / seed.mass
+                                seed.vy += cz.dirY * cz.strength * weight * dt / seed.mass
+                            }
                         }
                     }
+
+                    // Anti-stick shore meniscus: if a seed rests flush against an edge, gently buoy it inward
+                    applyShoreAntiStickCushion(seed, dt)
+
+                    // Gentle flower surface-tension pull when a matching seed nears its blossom
+                    applyFlowerSurfaceTension(seed, dt)
 
                     val dampFactor = seed.damping.toDouble().pow((dt * 60f).toDouble()).toFloat()
                     seed.vx *= dampFactor
                     seed.vy *= dampFactor
 
-                    if (seed.vx * seed.vx + seed.vy * seed.vy < 0.000004f) {
+                    if (seed.vx * seed.vx + seed.vy * seed.vy < 0.0000025f) {
                         seed.vx = 0f
                         seed.vy = 0f
                     }
@@ -940,9 +1061,103 @@ class PondSimulation {
                     checkSeedFlowerCapture(seed)
 
                     seed.trailSampleTimer += dt
-                    if (seed.trailSampleTimer >= 0.022f) {
+                    if (seed.trailSampleTimer >= 0.020f) {
                         seed.trailSampleTimer = 0f
                         seed.recordTrailPoint()
+                    }
+                }
+            }
+        }
+
+        // Soft elastic seed-to-seed cushion so seeds glide past each other instead of overlapping
+        resolveSeedToSeedCollisions()
+    }
+
+    private fun applyShoreAntiStickCushion(seed: SeedEntity, dt: Float) {
+        val marginBand = 0.032f
+        val minX = POND_MARGIN_X + marginBand
+        val maxX = POND_WIDTH - POND_MARGIN_X - marginBand
+        val minY = POND_MARGIN_TOP + marginBand
+        val maxY = POND_HEIGHT - POND_MARGIN_BOTTOM - marginBand
+        val push = 0.09f
+
+        if (seed.x < minX) {
+            val depth = ((minX - seed.x) / marginBand).coerceIn(0f, 1f)
+            seed.vx += push * depth * dt
+        } else if (seed.x > maxX) {
+            val depth = ((seed.x - maxX) / marginBand).coerceIn(0f, 1f)
+            seed.vx -= push * depth * dt
+        }
+
+        if (seed.y < minY) {
+            val depth = ((minY - seed.y) / marginBand).coerceIn(0f, 1f)
+            seed.vy += push * depth * dt
+        } else if (seed.y > maxY) {
+            val depth = ((seed.y - maxY) / marginBand).coerceIn(0f, 1f)
+            seed.vy -= push * depth * dt
+        }
+    }
+
+    private fun applyFlowerSurfaceTension(seed: SeedEntity, dt: Float) {
+        seed.attractStrength = 0f
+        for (flower in flowers) {
+            val matches = if (mode == GameMode.FREE_POND) {
+                flower.color == seed.color && !flower.isBloomed && seed.targetFlowerId != -99
+            } else {
+                !flower.isBloomed && (flower.id == seed.targetFlowerId ||
+                    (seed.targetFlowerId < 0 && flower.color == seed.color))
+            }
+            if (!matches) continue
+
+            val dx = flower.x - seed.x
+            val dy = flower.y - seed.y
+            val dist = hypot(dx, dy)
+            val pullRange = flower.captureRadius * 1.65f
+            if (dist > flower.captureRadius && dist < pullRange && dist > 0.002f) {
+                val closeness = 1f - ((dist - flower.captureRadius) / (pullRange - flower.captureRadius)).coerceIn(0f, 1f)
+                val pullAccel = 0.34f * closeness * closeness
+                seed.vx += (dx / dist) * pullAccel * dt
+                seed.vy += (dy / dist) * pullAccel * dt
+                seed.attractFlowerX = flower.x
+                seed.attractFlowerY = flower.y
+                seed.attractStrength = closeness
+                break
+            }
+        }
+    }
+
+    private fun resolveSeedToSeedCollisions() {
+        val count = seeds.size
+        if (count < 2) return
+        for (i in 0 until count) {
+            val a = seeds[i]
+            if (a.captureState != CaptureState.FREE) continue
+            for (j in i + 1 until count) {
+                val b = seeds[j]
+                if (b.captureState != CaptureState.FREE) continue
+                val dx = b.x - a.x
+                val dy = b.y - a.y
+                val minDist = (a.radius + b.radius) * 0.92f
+                val distSq = dx * dx + dy * dy
+                if (distSq < minDist * minDist && distSq > 0.000001f) {
+                    val dist = sqrt(distSq)
+                    val nx = dx / dist
+                    val ny = dy / dist
+                    val overlap = (minDist - dist) * 0.5f
+                    a.x -= nx * overlap
+                    a.y -= ny * overlap
+                    b.x += nx * overlap
+                    b.y += ny * overlap
+
+                    val relVn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
+                    if (relVn < 0f) {
+                        val jImp = -0.65f * relVn
+                        a.vx -= nx * jImp
+                        a.vy -= ny * jImp
+                        b.vx += nx * jImp
+                        b.vy += ny * jImp
+                        a.pulseGlow = (a.pulseGlow + 0.35f).coerceAtMost(1f)
+                        b.pulseGlow = (b.pulseGlow + 0.35f).coerceAtMost(1f)
                     }
                 }
             }
@@ -979,16 +1194,17 @@ class PondSimulation {
             val dist = sqrt(distSq)
             val nx = dx / dist
             val ny = dy / dist
-            seed.x = obsX + nx * minDist
-            seed.y = obsY + ny * minDist
+            seed.x = obsX + nx * (minDist + 0.0015f)
+            seed.y = obsY + ny * (minDist + 0.0015f)
 
             val vn = seed.vx * nx + seed.vy * ny
             if (vn < 0f) {
                 val tx = -ny
                 val ty = nx
                 val vt = seed.vx * tx + seed.vy * ty
-                val bouncedNormal = -vn * 0.18f
-                val glidedTangent = vt * 0.90f
+                // Crisp elastic stone cushion + smooth tangential glide so seeds never stick to rocks
+                val bouncedNormal = -vn * 0.38f
+                val glidedTangent = vt * 0.94f
                 seed.vx = nx * bouncedNormal + tx * glidedTangent
                 seed.vy = ny * bouncedNormal + ty * glidedTangent
             }
@@ -1003,18 +1219,18 @@ class PondSimulation {
 
         if (seed.x < minX) {
             seed.x = minX
-            if (seed.vx < 0f) seed.vx = -seed.vx * 0.45f
+            if (seed.vx < 0f) seed.vx = -seed.vx * 0.58f
         } else if (seed.x > maxX) {
             seed.x = maxX
-            if (seed.vx > 0f) seed.vx = -seed.vx * 0.45f
+            if (seed.vx > 0f) seed.vx = -seed.vx * 0.58f
         }
 
         if (seed.y < minY) {
             seed.y = minY
-            if (seed.vy < 0f) seed.vy = -seed.vy * 0.45f
+            if (seed.vy < 0f) seed.vy = -seed.vy * 0.58f
         } else if (seed.y > maxY) {
             seed.y = maxY
-            if (seed.vy > 0f) seed.vy = -seed.vy * 0.45f
+            if (seed.vy > 0f) seed.vy = -seed.vy * 0.58f
         }
     }
 
@@ -1044,17 +1260,44 @@ class PondSimulation {
                 seed.captureTargetY = flower.y
                 seed.vx = 0f
                 seed.vy = 0f
+                seed.attractStrength = 0f
 
                 flower.isBloomed = true
                 flower.moonAwakening = 1f
                 flower.pulseTimer = 1f
 
+                // Track Harmonic Bloom Chains when multiple flowers bloom in rhythm
+                if (harmonicChainTimer > 0f) {
+                    harmonicChainCount++
+                    if (harmonicChainCount > maxHarmonicChain) {
+                        maxHarmonicChain = harmonicChainCount
+                    }
+                    spawnHarmonicArc(lastBloomedX, lastBloomedY, flower.x, flower.y, flower.color)
+                } else {
+                    harmonicChainCount = 1
+                }
+                harmonicChainTimer = 2.6f
+                lastBloomedX = flower.x
+                lastBloomedY = flower.y
+
                 spawnBloomBurst(flower.x, flower.y, flower.color)
                 spawnBloomWave(flower.x, flower.y, flower.color)
-                pendingEvents.add(SimulationEvent.FlowerBloomed(i, flower.color))
+                pendingEvents.add(SimulationEvent.FlowerBloomed(i, flower.color, harmonicChainCount))
                 return
             }
         }
+    }
+
+    private fun spawnHarmonicArc(x1: Float, y1: Float, x2: Float, y2: Float, color: SeedColor) {
+        var slot = harmonicArcPool[0]
+        for (arc in harmonicArcPool) {
+            if (!arc.active) {
+                slot = arc
+                break
+            }
+            if (arc.age > slot.age) slot = arc
+        }
+        slot.spawn(x1, y1, x2, y2, color)
     }
 
     private fun spawnBloomBurst(x: Float, y: Float, color: SeedColor) {
@@ -1178,7 +1421,7 @@ class PondSimulation {
                     ripplesUsed = rippleCount,
                     recommended = currentLevelDef?.recommendedRipples ?: 4
                 )
-                pendingEvents.add(SimulationEvent.LevelCompleted(rippleCount, petals))
+                pendingEvents.add(SimulationEvent.LevelCompleted(rippleCount, petals, maxHarmonicChain))
             }
         }
     }

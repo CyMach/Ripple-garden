@@ -12,11 +12,12 @@ import com.example.model.SeedConfig
 import com.example.model.StoneConfig
 
 /**
- * 45 handcrafted, progressively designed Puzzle Garden ponds across four atmospheric chapters:
+ * 60 handcrafted, progressively designed Puzzle Garden ponds across five atmospheric chapters:
  * - Ponds 1–10: Morning Pond (single seed fundamentals, stones, dual seeds)
  * - Ponds 11–20: Twilight Pond (multi-flowers, narrow channels, varied seed weights, moon flowers)
  * - Ponds 21–30: Moonlit Pond (gentle currents, drifting lily pads, creative 3-seed compositions)
  * - Ponds 31–45: Starlight Sanctuary (Resonance Bells, echo chains, currents & harmonic multi-seed ponds)
+ * - Ponds 46–60: Whispering Lanterns (Swirling Eddies, orbital slingshots, twin vortices & grand zen finales)
  */
 object LevelCatalog {
 
@@ -900,6 +901,348 @@ object LevelCatalog {
                 GlowPlantConfig(0.76f, 0.54f),
                 GlowPlantConfig(0.24f, 1.02f),
                 GlowPlantConfig(0.76f, 1.02f)
+            )
+        ),
+
+        // ==================== CHAPTER 5: WHISPERING LANTERNS (46–60) ====================
+        LevelDefinition(
+            id = 46,
+            title = "First Vortex",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 3,
+            seeds = listOf(SeedConfig(1, 0.24f, 1.06f, SeedColor.WARM_GOLD, 1)),
+            flowers = listOf(FlowerConfig(1, 0.78f, 0.42f, SeedColor.WARM_GOLD)),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.76f, 0.22f, 0f, 0f, strength = 0.26f, swirl = 1f)
+            ),
+            glowPlants = listOf(GlowPlantConfig(0.22f, 0.48f), GlowPlantConfig(0.78f, 1.08f)),
+            hintMessage = "Swirling eddies curve seeds gracefully around the water."
+        ),
+        LevelDefinition(
+            id = 47,
+            title = "Lantern Orbit",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 4,
+            seeds = listOf(SeedConfig(1, 0.78f, 1.12f, SeedColor.PALE_CYAN, 1)),
+            flowers = listOf(FlowerConfig(1, 0.22f, 0.36f, SeedColor.PALE_CYAN, isMoonFlower = true)),
+            stones = listOf(StoneConfig(0.50f, 0.76f, 0.088f, 0.7f)),
+            currents = listOf(
+                CurrentZoneConfig(0.72f, 0.76f, 0.19f, 0f, 0f, strength = 0.25f, swirl = -1f)
+            ),
+            lilyPads = listOf(LilyPadConfig(0.18f, 1.16f, 0.056f, 1.4f))
+        ),
+        LevelDefinition(
+            id = 48,
+            title = "Twin Eddies",
+            theme = PondTheme.MORNING,
+            recommendedRipples = 5,
+            seeds = listOf(
+                SeedConfig(1, 0.22f, 1.20f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.78f, 1.20f, SeedColor.SOFT_PINK, 2)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.24f, 0.34f, SeedColor.WARM_GOLD),
+                FlowerConfig(2, 0.76f, 0.34f, SeedColor.SOFT_PINK)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.32f, 0.78f, 0.18f, 0f, 0f, strength = 0.25f, swirl = 1f),
+                CurrentZoneConfig(0.68f, 0.78f, 0.18f, 0f, 0f, strength = 0.25f, swirl = -1f)
+            ),
+            glowPlants = listOf(GlowPlantConfig(0.50f, 0.56f), GlowPlantConfig(0.50f, 1.00f))
+        ),
+        LevelDefinition(
+            id = 49,
+            title = "Whirlpool Bell",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 5,
+            seeds = listOf(SeedConfig(1, 0.22f, 0.80f, SeedColor.MUTED_LAVENDER, 1)),
+            flowers = listOf(FlowerConfig(1, 0.80f, 0.80f, SeedColor.MUTED_LAVENDER, isMoonFlower = true)),
+            stones = listOf(
+                StoneConfig(0.50f, 0.80f, 0.098f, 1.6f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.44f, 0.19f, 0f, 0f, strength = 0.26f, swirl = 1f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.50f, 1.18f, pitchIndex = 2)
+            )
+        ),
+        LevelDefinition(
+            id = 50,
+            title = "Paper Lantern Drift",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 6,
+            seeds = listOf(
+                SeedConfig(1, 0.22f, 1.24f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.78f, 0.34f, SeedColor.PALE_CYAN, 2)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.78f, 1.24f, SeedColor.WARM_GOLD, isMoonFlower = true),
+                FlowerConfig(2, 0.22f, 0.34f, SeedColor.PALE_CYAN, isMoonFlower = true)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.78f, 0.23f, 0f, 0f, strength = 0.28f, swirl = 1f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.20f, 0.78f, pitchIndex = 0),
+                ResonanceBellConfig(0.80f, 0.78f, pitchIndex = 4)
+            )
+        ),
+        LevelDefinition(
+            id = 51,
+            title = "Silk Spiral",
+            theme = PondTheme.MORNING,
+            recommendedRipples = 6,
+            seeds = listOf(
+                SeedConfig(1, 0.30f, 1.22f, SeedColor.SOFT_PINK, 1, mass = 0.80f),
+                SeedConfig(2, 0.70f, 1.22f, SeedColor.WARM_GOLD, 2, mass = 1.22f)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.74f, 0.34f, SeedColor.SOFT_PINK),
+                FlowerConfig(2, 0.26f, 0.34f, SeedColor.WARM_GOLD)
+            ),
+            stones = listOf(
+                StoneConfig(0.20f, 0.78f, 0.072f, 0.3f),
+                StoneConfig(0.80f, 0.78f, 0.072f, 2.9f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.78f, 0.21f, 0f, 0f, strength = 0.27f, swirl = -1f)
+            )
+        ),
+        LevelDefinition(
+            id = 52,
+            title = "Moonlit Whirlpool",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 6,
+            seeds = listOf(
+                SeedConfig(1, 0.20f, 0.42f, SeedColor.PALE_CYAN, 1),
+                SeedConfig(2, 0.50f, 1.24f, SeedColor.MUTED_LAVENDER, 2)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.80f, 1.18f, SeedColor.PALE_CYAN, isMoonFlower = true),
+                FlowerConfig(2, 0.78f, 0.36f, SeedColor.MUTED_LAVENDER, isMoonFlower = true)
+            ),
+            stones = listOf(
+                StoneConfig(0.46f, 0.62f, 0.076f, 1.1f),
+                StoneConfig(0.56f, 0.96f, 0.076f, 4.0f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.24f, 0.86f, 0.18f, 0f, 0f, strength = 0.25f, swirl = 1f),
+                CurrentZoneConfig(0.76f, 0.72f, 0.18f, 0f, 0f, strength = 0.25f, swirl = -1f)
+            )
+        ),
+        LevelDefinition(
+            id = 53,
+            title = "Threefold Gyre",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 7,
+            seeds = listOf(
+                SeedConfig(1, 0.22f, 1.22f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.50f, 1.26f, SeedColor.SOFT_PINK, 2),
+                SeedConfig(3, 0.78f, 1.22f, SeedColor.PALE_CYAN, 3)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.76f, 0.34f, SeedColor.WARM_GOLD),
+                FlowerConfig(2, 0.50f, 0.28f, SeedColor.SOFT_PINK),
+                FlowerConfig(3, 0.24f, 0.34f, SeedColor.PALE_CYAN)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.78f, 0.23f, 0f, 0f, strength = 0.26f, swirl = 1f)
+            ),
+            lilyPads = listOf(
+                LilyPadConfig(0.50f, 0.50f, 0.068f, 0.9f, moveRangeX = 0.22f, moveSpeed = 0.58f, isObstacle = true)
+            )
+        ),
+        LevelDefinition(
+            id = 54,
+            title = "Swaying Gyre",
+            theme = PondTheme.MORNING,
+            recommendedRipples = 7,
+            seeds = listOf(
+                SeedConfig(1, 0.20f, 1.18f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.80f, 1.18f, SeedColor.PALE_CYAN, 2)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.24f, 0.32f, SeedColor.WARM_GOLD),
+                FlowerConfig(2, 0.76f, 0.32f, SeedColor.PALE_CYAN)
+            ),
+            stones = listOf(
+                StoneConfig(0.50f, 0.78f, 0.082f, 1.8f)
+            ),
+            lilyPads = listOf(
+                LilyPadConfig(0.50f, 1.04f, 0.072f, 2.2f, moveRangeX = 0.22f, moveSpeed = 0.60f, isObstacle = true),
+                LilyPadConfig(0.50f, 0.52f, 0.072f, 5.1f, moveRangeX = -0.22f, moveSpeed = 0.60f, isObstacle = true)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.24f, 0.78f, 0.16f, 0f, 0f, strength = 0.24f, swirl = 1f),
+                CurrentZoneConfig(0.76f, 0.78f, 0.16f, 0f, 0f, strength = 0.24f, swirl = -1f)
+            )
+        ),
+        LevelDefinition(
+            id = 55,
+            title = "Resonant Vortex",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 7,
+            seeds = listOf(
+                SeedConfig(1, 0.22f, 1.24f, SeedColor.MUTED_LAVENDER, 1),
+                SeedConfig(2, 0.78f, 1.24f, SeedColor.WARM_GOLD, 2),
+                SeedConfig(3, 0.50f, 0.34f, SeedColor.SOFT_PINK, 3)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.22f, 0.36f, SeedColor.MUTED_LAVENDER, isMoonFlower = true),
+                FlowerConfig(2, 0.78f, 0.36f, SeedColor.WARM_GOLD, isMoonFlower = true),
+                FlowerConfig(3, 0.50f, 1.28f, SeedColor.SOFT_PINK, isMoonFlower = true)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.80f, 0.21f, 0f, 0f, strength = 0.25f, swirl = -1f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.24f, 0.80f, pitchIndex = 1),
+                ResonanceBellConfig(0.76f, 0.80f, pitchIndex = 5)
+            )
+        ),
+        LevelDefinition(
+            id = 56,
+            title = "Lantern Crossing",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 8,
+            seeds = listOf(
+                SeedConfig(1, 0.20f, 0.98f, SeedColor.WARM_GOLD, 1, mass = 0.82f),
+                SeedConfig(2, 0.80f, 0.58f, SeedColor.PALE_CYAN, 2, mass = 0.82f),
+                SeedConfig(3, 0.50f, 1.28f, SeedColor.SOFT_PINK, 3, mass = 1.18f)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.80f, 0.98f, SeedColor.WARM_GOLD, isMoonFlower = true),
+                FlowerConfig(2, 0.20f, 0.58f, SeedColor.PALE_CYAN, isMoonFlower = true),
+                FlowerConfig(3, 0.50f, 0.28f, SeedColor.SOFT_PINK)
+            ),
+            stones = listOf(
+                StoneConfig(0.32f, 0.78f, 0.066f, 0.5f),
+                StoneConfig(0.68f, 0.78f, 0.066f, 3.2f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.56f, 0.17f, 0f, 0f, strength = 0.24f, swirl = 1f),
+                CurrentZoneConfig(0.50f, 1.00f, 0.17f, 0f, 0f, strength = 0.24f, swirl = -1f)
+            )
+        ),
+        LevelDefinition(
+            id = 57,
+            title = "Amber Current",
+            theme = PondTheme.MORNING,
+            recommendedRipples = 8,
+            seeds = listOf(
+                SeedConfig(1, 0.22f, 0.34f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.78f, 0.34f, SeedColor.SOFT_PINK, 2),
+                SeedConfig(3, 0.50f, 1.26f, SeedColor.PALE_CYAN, 3)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.78f, 1.24f, SeedColor.WARM_GOLD),
+                FlowerConfig(2, 0.22f, 1.24f, SeedColor.SOFT_PINK),
+                FlowerConfig(3, 0.50f, 0.30f, SeedColor.PALE_CYAN)
+            ),
+            stones = listOf(
+                StoneConfig(0.50f, 0.78f, 0.084f, 1.3f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.24f, 0.78f, 0.17f, 0f, 0.9f, strength = 0.20f, swirl = 0f),
+                CurrentZoneConfig(0.76f, 0.78f, 0.17f, 0f, 0f, strength = 0.26f, swirl = 1f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.50f, 0.50f, pitchIndex = 2),
+                ResonanceBellConfig(0.50f, 1.06f, pitchIndex = 6)
+            )
+        ),
+        LevelDefinition(
+            id = 58,
+            title = "Echoing Whirl",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 8,
+            seeds = listOf(
+                SeedConfig(1, 0.22f, 1.26f, SeedColor.PALE_CYAN, 1),
+                SeedConfig(2, 0.78f, 1.26f, SeedColor.MUTED_LAVENDER, 2),
+                SeedConfig(3, 0.50f, 0.78f, SeedColor.WARM_GOLD, 3, mass = 0.84f)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.78f, 0.32f, SeedColor.PALE_CYAN, isMoonFlower = true),
+                FlowerConfig(2, 0.22f, 0.32f, SeedColor.MUTED_LAVENDER, isMoonFlower = true),
+                FlowerConfig(3, 0.50f, 1.32f, SeedColor.WARM_GOLD, isMoonFlower = true)
+            ),
+            stones = listOf(
+                StoneConfig(0.32f, 0.56f, 0.068f, 0.9f),
+                StoneConfig(0.68f, 0.56f, 0.068f, 3.6f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.28f, 0.98f, 0.17f, 0f, 0f, strength = 0.25f, swirl = -1f),
+                CurrentZoneConfig(0.72f, 0.98f, 0.17f, 0f, 0f, strength = 0.25f, swirl = 1f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.50f, 0.44f, pitchIndex = 3),
+                ResonanceBellConfig(0.50f, 1.08f, pitchIndex = 7)
+            )
+        ),
+        LevelDefinition(
+            id = 59,
+            title = "Celestial Wheel",
+            theme = PondTheme.TWILIGHT,
+            recommendedRipples = 9,
+            seeds = listOf(
+                SeedConfig(1, 0.20f, 0.78f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.80f, 0.78f, SeedColor.SOFT_PINK, 2),
+                SeedConfig(3, 0.50f, 1.28f, SeedColor.PALE_CYAN, 3, mass = 0.85f)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.80f, 0.36f, SeedColor.WARM_GOLD, isMoonFlower = true),
+                FlowerConfig(2, 0.20f, 1.20f, SeedColor.SOFT_PINK, isMoonFlower = true),
+                FlowerConfig(3, 0.50f, 0.28f, SeedColor.PALE_CYAN, isMoonFlower = true)
+            ),
+            stones = listOf(
+                StoneConfig(0.34f, 0.58f, 0.064f, 0.4f),
+                StoneConfig(0.66f, 0.98f, 0.064f, 2.8f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.78f, 0.22f, 0f, 0f, strength = 0.27f, swirl = 1f)
+            ),
+            lilyPads = listOf(
+                LilyPadConfig(0.50f, 0.48f, 0.062f, 1.0f, moveRangeX = 0.18f, moveSpeed = 0.56f, isObstacle = true)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.22f, 0.48f, pitchIndex = 1),
+                ResonanceBellConfig(0.78f, 1.08f, pitchIndex = 4)
+            )
+        ),
+        LevelDefinition(
+            id = 60,
+            title = "Whispering Lanterns",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 10,
+            seeds = listOf(
+                SeedConfig(1, 0.20f, 1.24f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.80f, 1.24f, SeedColor.SOFT_PINK, 2),
+                SeedConfig(3, 0.50f, 0.30f, SeedColor.PALE_CYAN, 3, mass = 0.84f)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.80f, 0.34f, SeedColor.WARM_GOLD, isMoonFlower = true),
+                FlowerConfig(2, 0.20f, 0.34f, SeedColor.SOFT_PINK, isMoonFlower = true),
+                FlowerConfig(3, 0.50f, 1.30f, SeedColor.PALE_CYAN, isMoonFlower = true)
+            ),
+            stones = listOf(
+                StoneConfig(0.34f, 0.78f, 0.068f, 0.7f),
+                StoneConfig(0.66f, 0.78f, 0.068f, 3.1f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.54f, 0.17f, 0f, 0f, strength = 0.26f, swirl = 1f),
+                CurrentZoneConfig(0.50f, 1.02f, 0.17f, 0f, 0f, strength = 0.26f, swirl = -1f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.18f, 0.78f, pitchIndex = 0),
+                ResonanceBellConfig(0.82f, 0.78f, pitchIndex = 3),
+                ResonanceBellConfig(0.50f, 0.78f, pitchIndex = 6)
+            ),
+            glowPlants = listOf(
+                GlowPlantConfig(0.22f, 0.54f),
+                GlowPlantConfig(0.78f, 0.54f),
+                GlowPlantConfig(0.22f, 1.02f),
+                GlowPlantConfig(0.78f, 1.02f)
             )
         )
     )

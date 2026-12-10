@@ -65,7 +65,7 @@ import com.example.viewmodel.RippleGardenUiState
 fun HomeScreen(
     uiState: RippleGardenUiState,
     simulation: PondSimulation,
-    frameTick: Long,
+    frameTickProvider: () -> Long,
     onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
     onContinue: () -> Unit,
@@ -75,13 +75,14 @@ fun HomeScreen(
     onOpenEndlessGarden: () -> Unit,
     onOpenStore: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenJournal: () -> Unit,
     onCycleTheme: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Live interactive animated pond fills the entire backdrop
         PondCanvas(
             simulation = simulation,
-            frameTick = frameTick,
+            frameTickProvider = frameTickProvider,
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
@@ -127,23 +128,25 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
+                    onClick = onOpenJournal,
                     shape = CircleShape,
                     color = PondCardSurface,
-                    border = BorderStroke(1.dp, PondCardBorder)
+                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("home_journal_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.LocalFlorist,
-                            contentDescription = "Petals earned",
+                            contentDescription = "Open Garden Journal",
                             tint = WarmGoldAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${uiState.progress.totalPetals} / 135",
+                            text = "${uiState.progress.totalPetals} / 180",
                             style = MaterialTheme.typography.labelLarge,
                             color = SoftMistText
                         )
@@ -256,11 +259,16 @@ fun HomeScreen(
                 }
 
                 val dailyDoneToday = uiState.progress.lastCompletedDailyKey == uiState.todayDailyKey
+                val streakSuffix = if (uiState.progress.dailyStreak > 1) {
+                    " • ${uiState.progress.dailyStreak}-day streak"
+                } else {
+                    ""
+                }
                 HomeModeCard(
                     title = if (dailyDoneToday) "Daily Pond  •  Bloomed" else "Daily Pond",
                     subtitle = when {
-                        dailyDoneToday -> "Today's ritual complete • ${uiState.progress.totalDailyBlooms} total blooms"
-                        uiState.progress.totalDailyBlooms > 0 -> "Fresh chime pond today • ${uiState.progress.totalDailyBlooms} bloomed"
+                        dailyDoneToday -> "Today's ritual complete$streakSuffix • ${uiState.progress.totalDailyBlooms} total"
+                        uiState.progress.totalDailyBlooms > 0 -> "Fresh chime pond today$streakSuffix • ${uiState.progress.totalDailyBlooms} bloomed"
                         else -> "A fresh free pond with lotus bells every day"
                     },
                     icon = Icons.Rounded.WbSunny,
@@ -271,7 +279,7 @@ fun HomeScreen(
 
                 HomeModeCard(
                     title = stringResource(R.string.btn_puzzle_garden),
-                    subtitle = "${uiState.progress.completedLevels.size} of 45 ponds bloomed",
+                    subtitle = "${uiState.progress.completedLevels.size} of 60 ponds bloomed",
                     icon = Icons.Rounded.GridView,
                     accent = SoftLotusPink,
                     testTag = "home_puzzle_garden_button",

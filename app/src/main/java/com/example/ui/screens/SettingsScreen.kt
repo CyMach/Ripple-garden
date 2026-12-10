@@ -79,6 +79,7 @@ fun SettingsScreen(
     onMusicVolumeChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
     onAmbientVolumeChange: (Float) -> Unit,
+    onVolumeCommit: () -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onHighContrastChange: (Boolean) -> Unit,
@@ -195,19 +196,22 @@ fun SettingsScreen(
                             label = stringResource(R.string.settings_music_volume),
                             value = settings.musicVolume,
                             enabled = settings.audioMode == AudioMode.MUSIC_AND_EFFECTS,
-                            onValueChange = onMusicVolumeChange
+                            onValueChange = onMusicVolumeChange,
+                            onValueChangeFinished = onVolumeCommit
                         )
                         VolumeRow(
                             label = stringResource(R.string.settings_sfx_volume),
                             value = settings.sfxVolume,
                             enabled = settings.audioMode == AudioMode.MUSIC_AND_EFFECTS,
-                            onValueChange = onSfxVolumeChange
+                            onValueChange = onSfxVolumeChange,
+                            onValueChangeFinished = onVolumeCommit
                         )
                         VolumeRow(
                             label = stringResource(R.string.settings_ambient_volume),
                             value = settings.ambientVolume,
                             enabled = settings.audioMode != AudioMode.SILENT,
-                            onValueChange = onAmbientVolumeChange
+                            onValueChange = onAmbientVolumeChange,
+                            onValueChangeFinished = onVolumeCommit
                         )
                     }
                 }
@@ -543,7 +547,8 @@ private fun VolumeRow(
     label: String,
     value: Float,
     enabled: Boolean,
-    onValueChange: (Float) -> Unit
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit
 ) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Row(
@@ -564,6 +569,7 @@ private fun VolumeRow(
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
             enabled = enabled,
             colors = SliderDefaults.colors(
                 thumbColor = PaleCyanGlow,

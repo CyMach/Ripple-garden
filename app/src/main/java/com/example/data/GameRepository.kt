@@ -21,6 +21,7 @@ import com.example.model.ParticleStyle
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
+import com.example.security.SecurityIntegrityHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -32,9 +33,12 @@ private val Context.rippleGardenDataStore: DataStore<Preferences> by preferences
 
 /**
  * Offline-first local persistence backed by Jetpack DataStore Preferences.
- * Persists puzzle progress, settings, seasonal customizations, and verified Google Play entitlements.
+ * Persists puzzle progress, streaks, settings, seasonal customizations, and
+ * HMAC-verified Google Play entitlements.
  */
 class GameRepository(private val context: Context) {
+
+    private val integrityHelper = SecurityIntegrityHelper(context.packageName)
 
     private object Keys {
         val COMPLETED_LEVELS = stringPreferencesKey("completed_levels_v1")
@@ -44,8 +48,14 @@ class GameRepository(private val context: Context) {
         val FREE_POND_THEME = stringPreferencesKey("free_pond_theme_v1")
         val LAST_DAILY_KEY = stringPreferencesKey("last_daily_pond_key_v1")
         val TOTAL_DAILY_BLOOMS = intPreferencesKey("total_daily_blooms_v1")
+        val DAILY_STREAK = intPreferencesKey("daily_streak_v1")
+        val HARMONIC_BLOOMS = intPreferencesKey("harmonic_blooms_v1")
 
-        val OWNED_PRODUCTS = stringSetPreferencesKey("owned_store_products_v1")
+        // Legacy unsigned key (migrated once into signed envelope and cleared)
+        val LEGACY_OWNED_PRODUCTS = stringSetPreferencesKey("owned_store_products_v1")
+        // Tamper-evident HMAC-SHA256 signed entitlement envelope
+        val SIGNED_ENTITLEMENTS = stringPreferencesKey("entitlements_signed_v2")
+        val ENTITLEMENTS_MIGRATED = booleanPreferencesKey("entitlements_migrated_v2")
         val DEBUG_PREVIEW_PRODUCTS = stringSetPreferencesKey("debug_preview_products_v1")
 
         val AUDIO_MODE = stringPreferencesKey("audio_mode_v1")
@@ -69,25 +79,37 @@ class GameRepository(private val context: Context) {
         }
 
     val progressFlow: Flow<GameProgress> = safeData.map { prefs ->
+        val rawDateKey = prefs[Keys.LAST_DAILY_KEY].orEmpty()
+        val safeDateKey = if (SecurityIntegrityHelper.isValidDateKey(rawDateKey)) rawDateKey else ""
         GameProgress(
             completedLevels = decodeCompletedLevels(prefs[Keys.COMPLETED_LEVELS]),
-            currentLevel = (prefs[Keys.CURRENT_LEVEL] ?: 1).coerceIn(1, 45),
+            currentLevel = (prefs[Keys.CURRENT_LEVEL] ?: 1).coerceIn(1, MAX_LEVEL_ID),
             highestEndlessStage = (prefs[Keys.HIGHEST_ENDLESS] ?: 0).coerceAtLeast(0),
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
             freePondTheme = parseEnum(prefs[Keys.FREE_POND_THEME], PondTheme.MORNING),
-            lastCompletedDailyKey = prefs[Keys.LAST_DAILY_KEY] ?: "",
-            totalDailyBlooms = (prefs[Keys.TOTAL_DAILY_BLOOMS] ?: 0).coerceAtLeast(0)
+            lastCompletedDailyKey = safeDateKey,
+            totalDailyBlooms = (prefs[Keys.TOTAL_DAILY_BLOOMS] ?: 0).coerceAtLeast(0),
+            dailyStreak = (prefs[Keys.DAILY_STREAK] ?: 0).coerceAtLeast(0),
+            harmonicBloomsCount = (prefs[Keys.HARMONIC_BLOOMS] ?: 0).coerceAtLeast(0)
         )
     }
 
     val entitlementsFlow: Flow<Entitlements> = safeData.map { prefs ->
-        val verified = prefs[Keys.OWNED_PRODUCTS] ?: emptySet()
-        val debugPreview = if (BuildConfig.DEBUG) prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet() else emptySet()
+        val verified = integrityHelper.verifyEntitlements(prefs[Keys.SIGNED_ENTITLEMENTS]) ?: emptySet()
+        val debugPreview = if (BuildConfig.DEBUG) {
+            SecurityIntegrityHelper.sanitizeProductIds(prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet())
+        } else {
+            emptySet()
+        }
         Entitlements(ownedProductIds = verified + debugPreview)
     }
 
     val debugPreviewProductsFlow: Flow<Set<String>> = safeData.map { prefs ->
-        if (BuildConfig.DEBUG) prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet() else emptySet()
+        if (BuildConfig.DEBUG) {
+            SecurityIntegrityHelper.sanitizeProductIds(prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet())
+        } else {
+            emptySet()
+        }
     }
 
     val settingsFlow: Flow<UserSettings> = safeData.map { prefs ->
@@ -108,18 +130,58 @@ class GameRepository(private val context: Context) {
         )
     }
 
-    suspend fun recordVerifiedPurchases(productIds: Set<String>) {
-        if (productIds.isEmpty()) return
+    /**
+     * One-time upgrade migration from legacy unsigned local entitlement cache to
+     * HMAC-signed Keystore-backed envelope. Clears the legacy key immediately afterward.
+     */
+    suspend fun migrateLegacyEntitlementsIfNeeded() {
         context.rippleGardenDataStore.edit { prefs ->
-            val merged = (prefs[Keys.OWNED_PRODUCTS] ?: emptySet()) + productIds
-            prefs[Keys.OWNED_PRODUCTS] = merged
+            if (prefs[Keys.ENTITLEMENTS_MIGRATED] == true) return@edit
+            val legacy = prefs[Keys.LEGACY_OWNED_PRODUCTS]
+            if (!legacy.isNullOrEmpty() && prefs[Keys.SIGNED_ENTITLEMENTS].isNullOrBlank()) {
+                val clean = SecurityIntegrityHelper.sanitizeProductIds(legacy)
+                prefs[Keys.SIGNED_ENTITLEMENTS] = integrityHelper.signEntitlements(clean)
+            }
+            prefs.remove(Keys.LEGACY_OWNED_PRODUCTS)
+            prefs[Keys.ENTITLEMENTS_MIGRATED] = true
+        }
+    }
+
+    /**
+     * Merges newly verified live purchases into the tamper-evident entitlement envelope.
+     */
+    suspend fun recordVerifiedPurchases(productIds: Set<String>) {
+        val cleanNew = SecurityIntegrityHelper.sanitizeProductIds(productIds)
+        if (cleanNew.isEmpty()) return
+        context.rippleGardenDataStore.edit { prefs ->
+            val existing = integrityHelper.verifyEntitlements(prefs[Keys.SIGNED_ENTITLEMENTS]) ?: emptySet()
+            val merged = existing + cleanNew
+            prefs[Keys.SIGNED_ENTITLEMENTS] = integrityHelper.signEntitlements(merged)
+            prefs.remove(Keys.LEGACY_OWNED_PRODUCTS)
+            prefs[Keys.ENTITLEMENTS_MIGRATED] = true
+        }
+    }
+
+    /**
+     * Reconciles the local entitlement envelope against an authoritative Play Store query result
+     * (handles both restored purchases and refunds/revocations accurately).
+     */
+    suspend fun reconcileVerifiedPurchases(authoritativeProductIds: Set<String>) {
+        val clean = SecurityIntegrityHelper.sanitizeProductIds(authoritativeProductIds)
+        context.rippleGardenDataStore.edit { prefs ->
+            prefs[Keys.SIGNED_ENTITLEMENTS] = integrityHelper.signEntitlements(clean)
+            prefs.remove(Keys.LEGACY_OWNED_PRODUCTS)
+            prefs[Keys.ENTITLEMENTS_MIGRATED] = true
         }
     }
 
     suspend fun setDebugPreviewProduct(productId: String, enabled: Boolean) {
         if (!BuildConfig.DEBUG) return
+        if (!SecurityIntegrityHelper.isValidProductId(productId)) return
         context.rippleGardenDataStore.edit { prefs ->
-            val current = prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet()
+            val current = SecurityIntegrityHelper.sanitizeProductIds(
+                prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet()
+            )
             prefs[Keys.DEBUG_PREVIEW_PRODUCTS] = if (enabled) current + productId else current - productId
         }
     }
@@ -132,6 +194,7 @@ class GameRepository(private val context: Context) {
     }
 
     suspend fun recordLevelCompletion(levelId: Int, petalsEarned: Int) {
+        if (levelId !in 1..MAX_LEVEL_ID) return
         val safePetals = petalsEarned.coerceIn(1, 3)
         context.rippleGardenDataStore.edit { prefs ->
             val currentMap = decodeCompletedLevels(prefs[Keys.COMPLETED_LEVELS]).toMutableMap()
@@ -140,8 +203,8 @@ class GameRepository(private val context: Context) {
                 currentMap[levelId] = safePetals
             }
             prefs[Keys.COMPLETED_LEVELS] = encodeCompletedLevels(currentMap)
-            val nextLevel = (levelId + 1).coerceAtMost(45)
-            val savedCurrent = prefs[Keys.CURRENT_LEVEL] ?: 1
+            val nextLevel = (levelId + 1).coerceAtMost(MAX_LEVEL_ID)
+            val savedCurrent = (prefs[Keys.CURRENT_LEVEL] ?: 1).coerceIn(1, MAX_LEVEL_ID)
             if (nextLevel > savedCurrent) {
                 prefs[Keys.CURRENT_LEVEL] = nextLevel
             }
@@ -150,11 +213,12 @@ class GameRepository(private val context: Context) {
 
     suspend fun setCurrentLevel(levelId: Int) {
         context.rippleGardenDataStore.edit { prefs ->
-            prefs[Keys.CURRENT_LEVEL] = levelId.coerceIn(1, 45)
+            prefs[Keys.CURRENT_LEVEL] = levelId.coerceIn(1, MAX_LEVEL_ID)
         }
     }
 
     suspend fun recordEndlessStageCompleted(stageNumber: Int) {
+        if (stageNumber <= 0) return
         context.rippleGardenDataStore.edit { prefs ->
             val prev = prefs[Keys.HIGHEST_ENDLESS] ?: 0
             if (stageNumber > prev) {
@@ -164,12 +228,27 @@ class GameRepository(private val context: Context) {
     }
 
     suspend fun recordDailyPondCompleted(dateKey: String) {
+        if (!SecurityIntegrityHelper.isValidDateKey(dateKey)) return
         context.rippleGardenDataStore.edit { prefs ->
             val prevKey = prefs[Keys.LAST_DAILY_KEY] ?: ""
             if (prevKey != dateKey) {
+                val expectedYesterday = DailyPondGenerator.yesterdayKey(dateKey)
+                val prevStreak = (prefs[Keys.DAILY_STREAK] ?: 0).coerceAtLeast(0)
+                val nextStreak = if (prevKey == expectedYesterday && prevStreak > 0) {
+                    prevStreak + 1
+                } else {
+                    1
+                }
                 prefs[Keys.LAST_DAILY_KEY] = dateKey
                 prefs[Keys.TOTAL_DAILY_BLOOMS] = (prefs[Keys.TOTAL_DAILY_BLOOMS] ?: 0) + 1
+                prefs[Keys.DAILY_STREAK] = nextStreak
             }
+        }
+    }
+
+    suspend fun recordHarmonicBloom() {
+        context.rippleGardenDataStore.edit { prefs ->
+            prefs[Keys.HARMONIC_BLOOMS] = (prefs[Keys.HARMONIC_BLOOMS] ?: 0) + 1
         }
     }
 
@@ -228,25 +307,31 @@ class GameRepository(private val context: Context) {
             prefs[Keys.CURRENT_LEVEL] = 1
             prefs[Keys.HIGHEST_ENDLESS] = 0
             prefs[Keys.ONBOARDING_DONE] = false
+            prefs[Keys.HARMONIC_BLOOMS] = 0
         }
     }
 
     companion object {
+        const val MAX_LEVEL_ID = 60
+        private const val MAX_DECODE_LENGTH = 2048
+
         fun encodeCompletedLevels(map: Map<Int, Int>): String {
             return map.entries
+                .filter { it.key in 1..MAX_LEVEL_ID }
                 .sortedBy { it.key }
                 .joinToString(",") { "${it.key}:${it.value.coerceIn(1, 3)}" }
         }
 
         fun decodeCompletedLevels(raw: String?): Map<Int, Int> {
             if (raw.isNullOrBlank()) return emptyMap()
+            val bounded = raw.take(MAX_DECODE_LENGTH)
             val result = mutableMapOf<Int, Int>()
-            raw.split(",").forEach { token ->
+            bounded.split(",").forEach { token ->
                 val parts = token.split(":")
                 if (parts.size == 2) {
                     val lvl = parts[0].trim().toIntOrNull()
                     val petals = parts[1].trim().toIntOrNull()
-                    if (lvl != null && petals != null && lvl in 1..45) {
+                    if (lvl != null && petals != null && lvl in 1..MAX_LEVEL_ID) {
                         result[lvl] = petals.coerceIn(1, 3)
                     }
                 }
@@ -255,7 +340,7 @@ class GameRepository(private val context: Context) {
         }
 
         private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
-            if (raw.isNullOrBlank()) return fallback
+            if (raw.isNullOrBlank() || raw.length > 64) return fallback
             return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
         }
     }

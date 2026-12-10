@@ -44,6 +44,26 @@ object DailyPondGenerator {
 
     fun todayKey(): String {
         val cal = Calendar.getInstance()
+        return formatCalendar(cal)
+    }
+
+    fun yesterdayKey(dateKey: String): String? {
+        val parts = dateKey.split("-")
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        val d = parts[2].toIntOrNull() ?: return null
+        val cal = Calendar.getInstance().apply {
+            isLenient = false
+            set(Calendar.YEAR, y)
+            set(Calendar.MONTH, m - 1)
+            set(Calendar.DAY_OF_MONTH, d)
+            add(Calendar.DAY_OF_MONTH, -1)
+        }
+        return runCatching { formatCalendar(cal) }.getOrNull()
+    }
+
+    private fun formatCalendar(cal: Calendar): String {
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
@@ -131,14 +151,16 @@ object DailyPondGenerator {
 
         val currents = if (includeCurrent) {
             val angle = rng.nextFloat() * (2f * PI.toFloat())
+            val isSwirlEddy = rng.nextFloat() < 0.45f
             listOf(
                 CurrentZoneConfig(
                     x = 0.30f + rng.nextFloat() * 0.40f,
                     y = 0.58f + rng.nextFloat() * 0.38f,
-                    radius = 0.16f,
+                    radius = if (isSwirlEddy) 0.18f else 0.16f,
                     dirX = cos(angle),
                     dirY = sin(angle),
-                    strength = 0.18f
+                    strength = if (isSwirlEddy) 0.24f else 0.18f,
+                    swirl = if (isSwirlEddy) (if (rng.nextBoolean()) 1f else -1f) else 0f
                 )
             )
         } else {

@@ -10,12 +10,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -57,7 +59,7 @@ jobs:
             fi
           fi
 
-      - name: Run unit tests and build APK
+      - name: Run unit & security tests and build APK
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
@@ -84,23 +86,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
+          BUILD_TIME="$(date -u '+%Y-%m-%d %H:%M UTC')"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
             VERSION_NAME="${TAG#v}"
             TITLE="Ripple Garden ${TAG}"
           else
-            TAG="latest"
+            TAG="build-${GITHUB_RUN_NUMBER}"
             VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
-            TITLE="Ripple Garden v${VERSION_NAME} (Latest Build)"
+            TITLE="Ripple Garden v${VERSION_NAME}"
           fi
 
-          NOTES="Installable Android APK for **Ripple Garden** (\`v${VERSION_NAME}\`, versionCode \`${VERSION_CODE}\`) built from commit \`${GITHUB_SHA::7}\`."
+          NOTES="Installable Android APK for **Ripple Garden** (\`v${VERSION_NAME}\`, versionCode \`${VERSION_CODE}\`) built on **${BUILD_TIME}** from commit \`${GITHUB_SHA::7}\`."
 
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" RippleGarden.apk --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --latest
           else
             gh release create "$TAG" RippleGarden.apk \
               --title "$TITLE" \
-              --notes "$NOTES"
+              --notes "$NOTES" \
+              --latest
           fi

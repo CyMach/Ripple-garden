@@ -35,7 +35,9 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.Cyclone
 import androidx.compose.material.icons.rounded.FilterVintage
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -93,7 +95,7 @@ import com.example.viewmodel.RippleGardenUiState
 fun GameScreen(
     uiState: RippleGardenUiState,
     simulation: PondSimulation,
-    frameTick: Long,
+    frameTickProvider: () -> Long,
     onPondTap: (Float, Float, Float) -> Unit,
     onPondSkim: (Float, Float) -> Unit,
     onBack: () -> Unit,
@@ -104,6 +106,7 @@ fun GameScreen(
     onOpenSettings: () -> Unit,
     onNextLevel: () -> Unit,
     onSelectFreePondTool: (FreePondTool) -> Unit,
+    onToggleSoftRain: () -> Unit,
     onCycleFreePondTheme: () -> Unit
 ) {
     var zenViewHidden by remember { mutableStateOf(false) }
@@ -123,7 +126,7 @@ fun GameScreen(
         // 1. Full-bleed interactive pond
         PondCanvas(
             simulation = simulation,
-            frameTick = frameTick,
+            frameTickProvider = frameTickProvider,
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
@@ -185,16 +188,36 @@ fun GameScreen(
                             color = SoftMistText
                         )
                         if (uiState.mode != GameMode.FREE_POND) {
-                            val subText = if (uiState.recommendedRipples > 0) {
-                                "Ripples ${uiState.rippleCount}  •  Guide ${uiState.recommendedRipples}"
-                            } else {
-                                "Ripples ${uiState.rippleCount}"
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val subText = if (uiState.recommendedRipples > 0) {
+                                    "Ripples ${uiState.rippleCount}  •  Guide ${uiState.recommendedRipples}"
+                                } else {
+                                    "Ripples ${uiState.rippleCount}"
+                                }
+                                Text(
+                                    text = subText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MutedMistText
+                                )
+                                if (uiState.totalFlowerCount > 1) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        for (idx in 0 until uiState.totalFlowerCount.coerceAtMost(5)) {
+                                            val isBloomed = idx < uiState.bloomedFlowerCount
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .background(
+                                                        color = if (isBloomed) WarmGoldAccent else Color(0x3CFFFFFF),
+                                                        shape = CircleShape
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            Text(
-                                text = subText,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MutedMistText
-                            )
                         }
                     }
                 }
@@ -265,7 +288,42 @@ fun GameScreen(
                 }
             }
 
-            // Gentle hint or level discovery whisper (e.g. Resonance Bells / Charged Ripple)
+            // Floating golden Harmonic Bloom combo whisper when multiple flowers bloom in rhythm
+            AnimatedVisibility(
+                visible = uiState.harmonicBannerText != null && uiState.completion == null,
+                enter = fadeIn() + scaleIn(initialScale = 0.88f),
+                exit = fadeOut()
+            ) {
+                val harmonicMsg = uiState.harmonicBannerText
+                if (harmonicMsg != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xD8142B39),
+                        border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.72f)),
+                        modifier = Modifier.padding(top = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = WarmGoldAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = harmonicMsg,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = WarmGoldAccent
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Gentle hint or level discovery whisper (e.g. Resonance Bells / Swirling Eddies)
             val tipText = when {
                 uiState.showHintBanner && uiState.onboardingStep == 0 -> stringResource(R.string.hint_active_message)
                 uiState.activeLevelTip != null && uiState.onboardingStep == 0 && uiState.completion == null -> uiState.activeLevelTip
@@ -318,7 +376,9 @@ fun GameScreen(
         if (uiState.mode == GameMode.FREE_POND && !zenViewHidden) {
             FreePondToolbar(
                 selectedTool = uiState.freePondTool,
+                softRainEnabled = uiState.softRainEnabled,
                 onSelectTool = onSelectFreePondTool,
+                onToggleSoftRain = onToggleSoftRain,
                 onCycleTheme = onCycleFreePondTheme,
                 onToggleZenView = { zenViewHidden = true },
                 onResetPond = onReset,
@@ -433,7 +493,9 @@ private fun HudCompactPill(
 @Composable
 private fun FreePondToolbar(
     selectedTool: FreePondTool,
+    softRainEnabled: Boolean,
     onSelectTool: (FreePondTool) -> Unit,
+    onToggleSoftRain: () -> Unit,
     onCycleTheme: () -> Unit,
     onToggleZenView: () -> Unit,
     onResetPond: () -> Unit,
@@ -481,6 +543,13 @@ private fun FreePondToolbar(
                 onClick = { onSelectTool(FreePondTool.BELL) }
             )
             SandboxToolChip(
+                icon = Icons.Rounded.Cyclone,
+                label = stringResource(R.string.tool_eddy),
+                selected = selectedTool == FreePondTool.EDDY,
+                testTag = "sandbox_tool_eddy",
+                onClick = { onSelectTool(FreePondTool.EDDY) }
+            )
+            SandboxToolChip(
                 icon = Icons.Rounded.Circle,
                 label = stringResource(R.string.tool_stone),
                 selected = selectedTool == FreePondTool.STONE,
@@ -500,6 +569,13 @@ private fun FreePondToolbar(
                 selected = selectedTool == FreePondTool.GLOW_PLANT,
                 testTag = "sandbox_tool_glow",
                 onClick = { onSelectTool(FreePondTool.GLOW_PLANT) }
+            )
+            SandboxToolChip(
+                icon = Icons.Rounded.Grain,
+                label = stringResource(R.string.tool_rain),
+                selected = softRainEnabled,
+                testTag = "sandbox_tool_rain",
+                onClick = onToggleSoftRain
             )
             SandboxToolChip(
                 icon = Icons.Rounded.Palette,
@@ -714,7 +790,39 @@ private fun CompletionOverlay(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                val badgeText = when {
+                    result.maxHarmonicChain >= 2 -> "Harmonic Bloom ×${result.maxHarmonicChain}"
+                    result.petalsEarned == 3 && result.ripplesUsed <= result.recommendedRipples -> "Perfect Stillness"
+                    else -> null
+                }
+                if (badgeText != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = WarmGoldAccent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.48f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = WarmGoldAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = WarmGoldAccent
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 // Staggered spring-animated blooming petals reward row (1..3)
                 var revealedPetals by remember(result) { mutableIntStateOf(0) }

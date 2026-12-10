@@ -32,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -53,58 +55,70 @@ import com.example.ui.theme.SoftMistText
 import com.example.ui.theme.WarmGoldAccent
 import com.example.viewmodel.RippleGardenUiState
 
+@Immutable
+private data class ChapterSpec(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val levels: List<LevelDefinition>,
+    val accent: Color,
+    val isFreeChapter: Boolean
+)
+
 @Composable
 fun LevelSelectScreen(
     uiState: RippleGardenUiState,
     onBack: () -> Unit,
     onSelectLevel: (Int) -> Unit,
-    onOpenStore: () -> Unit
+    onOpenStore: () -> Unit,
+    onOpenJournal: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
-    data class ChapterSpec(
-        val key: String,
-        val title: String,
-        val subtitle: String,
-        val levels: List<LevelDefinition>,
-        val accent: Color,
-        val isFreeChapter: Boolean
-    )
-
-    val chapters = listOf(
-        ChapterSpec(
-            key = "MORNING",
-            title = PondTheme.MORNING.displayName,
-            subtitle = PondTheme.MORNING.subtitle,
-            levels = LevelCatalog.levels.filter { it.id in 1..10 },
-            accent = WarmGoldAccent,
-            isFreeChapter = true
-        ),
-        ChapterSpec(
-            key = "TWILIGHT",
-            title = PondTheme.TWILIGHT.displayName,
-            subtitle = PondTheme.TWILIGHT.subtitle,
-            levels = LevelCatalog.levels.filter { it.id in 11..20 },
-            accent = MutedLavenderGlow,
-            isFreeChapter = false
-        ),
-        ChapterSpec(
-            key = "MOONLIT",
-            title = PondTheme.MOONLIT.displayName,
-            subtitle = PondTheme.MOONLIT.subtitle,
-            levels = LevelCatalog.levels.filter { it.id in 21..30 },
-            accent = PaleCyanGlow,
-            isFreeChapter = false
-        ),
-        ChapterSpec(
-            key = "SANCTUARY",
-            title = "Starlight Sanctuary",
-            subtitle = "Golden resonance bells & synchronized echo waves",
-            levels = LevelCatalog.levels.filter { it.id in 31..45 },
-            accent = SoftLotusPink,
-            isFreeChapter = false
+    val chapters = remember {
+        listOf(
+            ChapterSpec(
+                key = "MORNING",
+                title = PondTheme.MORNING.displayName,
+                subtitle = PondTheme.MORNING.subtitle,
+                levels = LevelCatalog.levels.filter { it.id in 1..10 },
+                accent = WarmGoldAccent,
+                isFreeChapter = true
+            ),
+            ChapterSpec(
+                key = "TWILIGHT",
+                title = PondTheme.TWILIGHT.displayName,
+                subtitle = PondTheme.TWILIGHT.subtitle,
+                levels = LevelCatalog.levels.filter { it.id in 11..20 },
+                accent = MutedLavenderGlow,
+                isFreeChapter = false
+            ),
+            ChapterSpec(
+                key = "MOONLIT",
+                title = PondTheme.MOONLIT.displayName,
+                subtitle = PondTheme.MOONLIT.subtitle,
+                levels = LevelCatalog.levels.filter { it.id in 21..30 },
+                accent = PaleCyanGlow,
+                isFreeChapter = false
+            ),
+            ChapterSpec(
+                key = "SANCTUARY",
+                title = "Starlight Sanctuary",
+                subtitle = "Golden resonance bells & synchronized echo waves",
+                levels = LevelCatalog.levels.filter { it.id in 31..45 },
+                accent = SoftLotusPink,
+                isFreeChapter = false
+            ),
+            ChapterSpec(
+                key = "LANTERNS",
+                title = "Whispering Lanterns",
+                subtitle = "Swirling eddies, orbital arcs & grand zen ponds",
+                levels = LevelCatalog.levels.filter { it.id in 46..60 },
+                accent = WarmGoldAccent,
+                isFreeChapter = false
+            )
         )
-    )
+    }
 
     Box(
         modifier = Modifier
@@ -160,24 +174,26 @@ fun LevelSelectScreen(
                         color = SoftMistText
                     )
                     Text(
-                        text = "${uiState.progress.completedLevels.size} of 45 ponds complete",
+                        text = "${uiState.progress.completedLevels.size} of 60 ponds complete",
                         style = MaterialTheme.typography.labelMedium,
                         color = MutedMistText
                     )
                 }
 
                 Surface(
+                    onClick = onOpenJournal,
                     shape = CircleShape,
                     color = PondCardSurface,
-                    border = BorderStroke(1.dp, PondCardBorder)
+                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.testTag("level_select_journal_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.LocalFlorist,
-                            contentDescription = null,
+                            contentDescription = "Open Garden Journal",
                             tint = WarmGoldAccent,
                             modifier = Modifier.size(16.dp)
                         )
@@ -302,7 +318,7 @@ private fun ChapterSection(
                         rowLevels.forEach { level ->
                             val petals = completedMap[level.id] ?: 0
                             val progressionUnlocked = level.id <= highestUnlocked ||
-                                level.id == 1 || level.id == 11 || level.id == 21 || level.id == 31
+                                level.id == 1 || level.id == 11 || level.id == 21 || level.id == 31 || level.id == 46
                             val isPlayable = !requiresFullUnlock && progressionUnlocked
                             LevelTile(
                                 levelId = level.id,

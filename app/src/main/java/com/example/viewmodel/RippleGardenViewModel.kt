@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Activity
 import android.app.Application
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
@@ -27,6 +28,8 @@ import com.example.model.SimulationEvent
 import com.example.model.SoundscapeStyle
 import com.example.model.StoreProduct
 import com.example.model.UserSettings
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +52,8 @@ data class CompletionResult(
     val isDaily: Boolean = false,
     val stageOrLevelNumber: Int,
     val hasNextLevel: Boolean,
-    val nextRequiresUnlock: Boolean = false
+    val nextRequiresUnlock: Boolean = false,
+    val maxHarmonicChain: Int = 1
 )
 
 data class RippleGardenUiState(
@@ -65,9 +69,14 @@ data class RippleGardenUiState(
     val endlessStage: Int = 1,
     val rippleCount: Int = 0,
     val recommendedRipples: Int = 2,
+    val bloomedFlowerCount: Int = 0,
+    val totalFlowerCount: Int = 1,
     val canUndo: Boolean = false,
     val isPaused: Boolean = false,
     val freePondTool: FreePondTool = FreePondTool.RIPPLE,
+    val softRainEnabled: Boolean = false,
+    val harmonicBannerText: String? = null,
+    val showJournalSheet: Boolean = false,
     val onboardingStep: Int = 0,
     val showHintBanner: Boolean = false,
     val completion: CompletionResult? = null,
@@ -89,22 +98,33 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         scope = viewModelScope,
         onPurchasesVerified = { productIds ->
             repository.recordVerifiedPurchases(productIds)
+        },
+        onPurchasesReconciled = { authoritativeIds ->
+            repository.reconcileVerifiedPurchases(authoritativeIds)
         }
     )
 
     private val _uiState = MutableStateFlow(RippleGardenUiState())
     val uiState: StateFlow<RippleGardenUiState> = _uiState.asStateFlow()
 
-    private val _frameTick = MutableStateFlow(0L)
-    val frameTick: StateFlow<Long> = _frameTick.asStateFlow()
+    /**
+     * Compose snapshot tick read strictly inside PondCanvas DrawScope so the 60fps pond
+     * never triggers Compose recomposition on buttons, HUD pills, cards, or screens.
+     */
+    val frameTickState = mutableLongStateOf(0L)
 
     private var onboardingTimer = 0f
     private var appInBackground = false
+    private var harmonicBannerJob: Job? = null
 
     init {
         simulation.loadHomeBackdropPond()
         audioEngine.start()
-        billingManager.startConnection()
+
+        viewModelScope.launch {
+            repository.migrateLegacyEntitlementsIfNeeded()
+            billingManager.startConnection()
+        }
 
         viewModelScope.launch {
             repository.progressFlow.collect { progress ->
@@ -174,7 +194,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         }
 
         val events = simulation.step(dtSeconds, reducedMotion = state.settings.reducedMotion)
-        _frameTick.value = _frameTick.value + 1L
+        frameTickState.longValue = frameTickState.longValue + 1L
 
         if (state.screen == AppScreen.GAME && state.onboardingStep == 1) {
             onboardingTimer += dtSeconds
@@ -210,8 +230,20 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     }
                 }
                 is SimulationEvent.FlowerBloomed -> {
-                    audioEngine.playFlowerBloom(event.flowerIndex)
+                    audioEngine.playFlowerBloom(event.flowerIndex, event.harmonicChain)
                     haptics.gentleBloom(hapticsOn)
+                    val bloomedCount = simulation.flowers.count { it.isBloomed }
+                    val totalCount = simulation.flowers.size
+                    _uiState.update {
+                        it.copy(
+                            bloomedFlowerCount = bloomedCount,
+                            totalFlowerCount = totalCount
+                        )
+                    }
+                    if (event.harmonicChain >= 2) {
+                        viewModelScope.launch { repository.recordHarmonicBloom() }
+                        showHarmonicBanner("Harmonic Bloom ×${event.harmonicChain}")
+                    }
                 }
                 is SimulationEvent.GlowPlantPulsed -> {
                     audioEngine.playSeedNudge(0.45f)
@@ -220,16 +252,28 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     audioEngine.playResonanceBell(event.x, event.pitchIndex)
                     haptics.gentleRipple(hapticsOn)
                 }
+                is SimulationEvent.SoftRaindrop -> {
+                    audioEngine.playSoftRaindrop(event.x)
+                }
                 is SimulationEvent.LevelCompleted -> {
                     audioEngine.playLevelComplete()
                     haptics.gentleBloom(hapticsOn)
-                    onLevelCompleted(event.ripplesUsed, event.petalsEarned)
+                    onLevelCompleted(event.ripplesUsed, event.petalsEarned, event.maxHarmonicChain)
                 }
             }
         }
     }
 
-    private fun onLevelCompleted(ripplesUsed: Int, petalsEarned: Int) {
+    private fun showHarmonicBanner(message: String) {
+        harmonicBannerJob?.cancel()
+        _uiState.update { it.copy(harmonicBannerText = message) }
+        harmonicBannerJob = viewModelScope.launch {
+            delay(1850L)
+            _uiState.update { it.copy(harmonicBannerText = null) }
+        }
+    }
+
+    private fun onLevelCompleted(ripplesUsed: Int, petalsEarned: Int, maxHarmonicChain: Int) {
         val state = _uiState.value
         if (state.mode == GameMode.PUZZLE) {
             val levelId = state.activeLevelId
@@ -254,7 +298,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         isDaily = false,
                         stageOrLevelNumber = levelId,
                         hasNextLevel = hasNext,
-                        nextRequiresUnlock = nextRequiresUnlock
+                        nextRequiresUnlock = nextRequiresUnlock,
+                        maxHarmonicChain = maxHarmonicChain
                     )
                 )
             }
@@ -276,7 +321,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         stageOrLevelNumber = it.progress.totalDailyBlooms +
                             if (it.progress.lastCompletedDailyKey == todayKey) 0 else 1,
                         hasNextLevel = false,
-                        nextRequiresUnlock = false
+                        nextRequiresUnlock = false,
+                        maxHarmonicChain = maxHarmonicChain
                     )
                 )
             }
@@ -296,7 +342,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         isDaily = false,
                         stageOrLevelNumber = stage,
                         hasNextLevel = true,
-                        nextRequiresUnlock = false
+                        nextRequiresUnlock = false,
+                        maxHarmonicChain = maxHarmonicChain
                     )
                 )
             }
@@ -307,12 +354,15 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun navigateHome() {
         audioEngine.playUiTap()
+        simulation.softRainEnabled = false
         simulation.loadHomeBackdropPond()
         _uiState.update {
             it.copy(
                 screen = AppScreen.HOME,
                 activeTheme = it.settings.preferredTheme,
                 isPaused = false,
+                softRainEnabled = false,
+                harmonicBannerText = null,
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = 0
@@ -331,13 +381,24 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun openJournal() {
+        audioEngine.playUiTap()
+        _uiState.update { it.copy(showJournalSheet = true) }
+    }
+
+    fun closeJournal() {
+        audioEngine.playUiTap()
+        _uiState.update { it.copy(showJournalSheet = false) }
+    }
+
     fun openSettings(fromScreen: AppScreen) {
         audioEngine.playUiTap()
         _uiState.update {
             it.copy(
                 screen = AppScreen.SETTINGS,
                 returnScreenFromSettings = fromScreen,
-                isPaused = false
+                isPaused = false,
+                showJournalSheet = false
             )
         }
     }
@@ -355,7 +416,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             it.copy(
                 screen = AppScreen.STORE,
                 returnScreenFromStore = if (fromScreen == AppScreen.STORE) AppScreen.HOME else fromScreen,
-                isPaused = false
+                isPaused = false,
+                showJournalSheet = false
             )
         }
     }
@@ -386,6 +448,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         }
 
         audioEngine.playUiTap()
+        simulation.softRainEnabled = false
         val def = LevelCatalog.getLevel(levelId)
         simulation.loadLevel(def, GameMode.PUZZLE)
         viewModelScope.launch {
@@ -405,8 +468,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 activeLevelTip = def.hintMessage,
                 rippleCount = 0,
                 recommendedRipples = def.recommendedRipples,
+                bloomedFlowerCount = 0,
+                totalFlowerCount = def.flowers.size,
                 canUndo = false,
                 isPaused = false,
+                softRainEnabled = false,
+                harmonicBannerText = null,
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = if (startOnboarding) 1 else 0
@@ -416,6 +483,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun startDailyPond() {
         audioEngine.playUiTap()
+        simulation.softRainEnabled = false
         val todayKey = DailyPondGenerator.todayKey()
         val def = DailyPondGenerator.generateForDateKey(todayKey)
         simulation.loadLevel(def, GameMode.DAILY_POND)
@@ -429,8 +497,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 todayDailyKey = todayKey,
                 rippleCount = 0,
                 recommendedRipples = def.recommendedRipples,
+                bloomedFlowerCount = 0,
+                totalFlowerCount = def.flowers.size,
                 canUndo = false,
                 isPaused = false,
+                softRainEnabled = false,
+                harmonicBannerText = null,
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = 0
@@ -440,6 +512,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun startFreePond() {
         audioEngine.playUiTap()
+        simulation.softRainEnabled = false
         simulation.loadFreePond()
         _uiState.update {
             val chosenTheme = if (it.entitlements.isThemeOwned(it.progress.freePondTheme)) {
@@ -455,9 +528,13 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 activeLevelTip = null,
                 rippleCount = 0,
                 recommendedRipples = 0,
+                bloomedFlowerCount = 0,
+                totalFlowerCount = simulation.flowers.size,
                 canUndo = false,
                 isPaused = false,
                 freePondTool = FreePondTool.RIPPLE,
+                softRainEnabled = false,
+                harmonicBannerText = null,
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = 0
@@ -473,6 +550,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         }
 
         audioEngine.playUiTap()
+        simulation.softRainEnabled = false
         val def = EndlessGenerator.generateStage(stage)
         simulation.loadLevel(def, GameMode.ENDLESS)
         _uiState.update {
@@ -485,8 +563,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 activeLevelTip = null,
                 rippleCount = 0,
                 recommendedRipples = def.recommendedRipples,
+                bloomedFlowerCount = 0,
+                totalFlowerCount = def.flowers.size,
                 canUndo = false,
                 isPaused = false,
+                softRainEnabled = false,
+                harmonicBannerText = null,
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = 0
@@ -563,6 +645,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 FreePondTool.FLOWER -> simulation.placeFreePondFlower(pondX, pondY)
                 FreePondTool.STONE -> simulation.placeFreePondStone(pondX, pondY)
                 FreePondTool.CURRENT -> simulation.placeFreePondCurrent(pondX, pondY)
+                FreePondTool.EDDY -> simulation.placeFreePondEddy(pondX, pondY)
                 FreePondTool.GLOW_PLANT -> simulation.placeFreePondGlowPlant(pondX, pondY)
                 FreePondTool.BELL -> simulation.placeFreePondBell(pondX, pondY)
             }
@@ -608,6 +691,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             _uiState.update {
                 it.copy(
                     rippleCount = simulation.rippleCount,
+                    bloomedFlowerCount = simulation.flowers.count { f -> f.isBloomed },
                     canUndo = simulation.canUndo,
                     completion = null
                 )
@@ -621,8 +705,11 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update {
             it.copy(
                 rippleCount = 0,
+                bloomedFlowerCount = 0,
+                totalFlowerCount = simulation.flowers.size,
                 canUndo = false,
                 isPaused = false,
+                harmonicBannerText = null,
                 completion = null,
                 showHintBanner = false
             )
@@ -663,6 +750,13 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(freePondTool = tool) }
     }
 
+    fun toggleFreePondSoftRain() {
+        audioEngine.playUiTap()
+        val next = !simulation.softRainEnabled
+        simulation.softRainEnabled = next
+        _uiState.update { it.copy(softRainEnabled = next) }
+    }
+
     fun cycleFreePondTheme() {
         audioEngine.playUiTap()
         val state = _uiState.value
@@ -689,16 +783,38 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { repository.updateSettings { it.copy(audioMode = mode) } }
     }
 
-    fun setMusicVolume(v: Float) {
-        viewModelScope.launch { repository.updateSettings { it.copy(musicVolume = v) } }
+    fun previewMusicVolume(v: Float) {
+        val clamped = v.coerceIn(0f, 1f)
+        val updated = _uiState.value.settings.copy(musicVolume = clamped)
+        audioEngine.updateSettings(updated)
+        _uiState.update { it.copy(settings = updated) }
     }
 
-    fun setSfxVolume(v: Float) {
-        viewModelScope.launch { repository.updateSettings { it.copy(sfxVolume = v) } }
+    fun previewSfxVolume(v: Float) {
+        val clamped = v.coerceIn(0f, 1f)
+        val updated = _uiState.value.settings.copy(sfxVolume = clamped)
+        audioEngine.updateSettings(updated)
+        _uiState.update { it.copy(settings = updated) }
     }
 
-    fun setAmbientVolume(v: Float) {
-        viewModelScope.launch { repository.updateSettings { it.copy(ambientVolume = v) } }
+    fun previewAmbientVolume(v: Float) {
+        val clamped = v.coerceIn(0f, 1f)
+        val updated = _uiState.value.settings.copy(ambientVolume = clamped)
+        audioEngine.updateSettings(updated)
+        _uiState.update { it.copy(settings = updated) }
+    }
+
+    fun commitVolumeSettings() {
+        val current = _uiState.value.settings
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(
+                    musicVolume = current.musicVolume,
+                    sfxVolume = current.sfxVolume,
+                    ambientVolume = current.ambientVolume
+                )
+            }
+        }
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
@@ -767,6 +883,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         super.onCleared()
+        harmonicBannerJob?.cancel()
         audioEngine.stop()
         billingManager.endConnection()
     }

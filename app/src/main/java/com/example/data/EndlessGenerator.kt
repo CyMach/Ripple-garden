@@ -114,22 +114,32 @@ object EndlessGenerator {
             )
         }
 
-        // Gentle optional water currents
+        // Gentle optional water currents & swirling eddies
         val currents = mutableListOf<CurrentZoneConfig>()
-        repeat(currentCount) {
+        repeat(currentCount) { idx ->
             val angle = rng.nextFloat() * (2f * PI.toFloat())
             val cx = 0.26f + rng.nextFloat() * 0.48f
             val cy = 0.48f + rng.nextFloat() * 0.60f
+            val useEddy = safeStage >= 5 && (idx == 0 && rng.nextFloat() < 0.55f)
             currents.add(
                 CurrentZoneConfig(
                     x = cx,
                     y = cy,
-                    radius = 0.16f + rng.nextFloat() * 0.05f,
+                    radius = if (useEddy) 0.18f else 0.16f + rng.nextFloat() * 0.05f,
                     dirX = cos(angle),
                     dirY = sin(angle),
-                    strength = 0.18f
+                    strength = if (useEddy) 0.24f else 0.18f,
+                    swirl = if (useEddy) (if (rng.nextBoolean()) 1f else -1f) else 0f
                 )
             )
+        }
+
+        // Occasional Resonance Bell on stage 3+
+        val bells = if (safeStage >= 3 && safeStage % 2 == 1) {
+            val (bx, by) = findFreePoint(0.10f, minY = 0.44f, maxY = 1.12f)
+            listOf(com.example.model.ResonanceBellConfig(bx, by, pitchIndex = safeStage % 8))
+        } else {
+            emptyList()
         }
 
         // Decorative lily pads & glow plants
@@ -159,7 +169,8 @@ object EndlessGenerator {
             stones = stones,
             currents = currents,
             lilyPads = lilyPads,
-            glowPlants = glowPlants
+            glowPlants = glowPlants,
+            bells = bells
         )
     }
 }

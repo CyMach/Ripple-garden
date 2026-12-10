@@ -23,8 +23,8 @@ class SeedEntity(
     var vx: Float = 0f,
     var vy: Float = 0f,
     val mass: Float = 1f,
-    val damping: Float = 0.972f,
-    val maxSpeed: Float = 0.64f,
+    val damping: Float = 0.978f,
+    val maxSpeed: Float = 0.68f,
     val radius: Float = 0.032f,
     val color: SeedColor,
     val targetFlowerId: Int,
@@ -35,7 +35,10 @@ class SeedEntity(
     var captureTargetX: Float = x,
     var captureTargetY: Float = y,
     var bobPhase: Float = index * 1.3f,
-    var pulseGlow: Float = 0f
+    var pulseGlow: Float = 0f,
+    var attractFlowerX: Float = 0f,
+    var attractFlowerY: Float = 0f,
+    var attractStrength: Float = 0f
 ) {
     // Fixed-size trail ring buffer for zero per-frame allocations
     val trailCapacity = 16
@@ -78,8 +81,25 @@ class StoneEntity(
     val x: Float,
     val y: Float,
     val radius: Float,
-    val seedAngle: Float
-)
+    val seedAngle: Float,
+    var shimmerIntensity: Float = 0f
+) {
+    // Pre-computed unit organic contour vertices (28 steps) — zero per-frame cos/sin!
+    val contourSteps = 28
+    val unitContourX = FloatArray(contourSteps)
+    val unitContourY = FloatArray(contourSteps)
+
+    init {
+        val twoPi = (2.0 * kotlin.math.PI).toFloat()
+        for (i in 0 until contourSteps) {
+            val theta = (i.toFloat() / contourSteps) * twoPi
+            val wobble = 1f + 0.075f * kotlin.math.cos(2f * theta + seedAngle) +
+                0.045f * kotlin.math.sin(3f * theta - seedAngle * 1.3f)
+            unitContourX[i] = kotlin.math.cos(theta) * wobble
+            unitContourY[i] = kotlin.math.sin(theta) * wobble
+        }
+    }
+}
 
 class CurrentZoneEntity(
     val x: Float,
@@ -88,6 +108,7 @@ class CurrentZoneEntity(
     val dirX: Float,
     val dirY: Float,
     val strength: Float,
+    val swirl: Float = 0f,
     var flowPhase: Float = 0f
 )
 
@@ -125,21 +146,47 @@ class ResonanceBellEntity(
     var cooldown: Float = 0f
 )
 
+/**
+ * Shimmering golden-pearl harmonic tether briefly linking two flowers that bloom in harmony.
+ */
+class HarmonicArcEntity {
+    var active: Boolean = false
+    var fromX: Float = 0f
+    var fromY: Float = 0f
+    var toX: Float = 0f
+    var toY: Float = 0f
+    var age: Float = 0f
+    var lifetime: Float = 1.45f
+    var color: SeedColor = SeedColor.WARM_GOLD
+
+    fun spawn(x1: Float, y1: Float, x2: Float, y2: Float, color: SeedColor) {
+        active = true
+        fromX = x1
+        fromY = y1
+        toX = x2
+        toY = y2
+        age = 0f
+        lifetime = 1.55f
+        this.color = color
+    }
+}
+
 class RippleEntity {
     var active: Boolean = false
     var originX: Float = 0f
     var originY: Float = 0f
     var radius: Float = 0f
-    var maxRadius: Float = 0.68f
-    var expansionSpeed: Float = 0.68f
+    var maxRadius: Float = 0.72f
+    var expansionSpeed: Float = 0.72f
     var lifetime: Float = 1.35f
     var age: Float = 0f
-    var strength: Float = 0.62f
+    var strength: Float = 0.66f
     var affectedSeedMask: Long = 0L
     var affectedGlowMask: Long = 0L
     var affectedLeafMask: Long = 0L
     var affectedKoiMask: Long = 0L
     var affectedBellMask: Long = 0L
+    var affectedStoneMask: Long = 0L
     var affectsSeeds: Boolean = true
     var echoDepth: Int = 0
     var tintColor: SeedColor? = null
@@ -148,7 +195,7 @@ class RippleEntity {
         get() {
             if (!active || lifetime <= 0f) return 0f
             val progress = (age / lifetime).coerceIn(0f, 1f)
-            val fadeIn = (progress / 0.08f).coerceIn(0f, 1f)
+            val fadeIn = (progress / 0.06f).coerceIn(0f, 1f)
             val fadeOut = (1f - progress) * (1f - progress)
             return fadeIn * fadeOut
         }
@@ -156,8 +203,8 @@ class RippleEntity {
     fun spawn(
         x: Float,
         y: Float,
-        strength: Float = 0.62f,
-        maxRadius: Float = 0.68f,
+        strength: Float = 0.66f,
+        maxRadius: Float = 0.72f,
         lifetime: Float = 1.35f,
         affectsSeeds: Boolean = true,
         echoDepth: Int = 0,
@@ -168,7 +215,7 @@ class RippleEntity {
         originY = y
         radius = 0.015f
         this.maxRadius = maxRadius
-        this.expansionSpeed = maxRadius / (lifetime * 0.78f).coerceAtLeast(0.4f)
+        this.expansionSpeed = maxRadius / (lifetime * 0.76f).coerceAtLeast(0.4f)
         this.lifetime = lifetime
         age = 0f
         this.strength = strength
@@ -180,6 +227,7 @@ class RippleEntity {
         affectedLeafMask = 0L
         affectedKoiMask = 0L
         affectedBellMask = 0L
+        affectedStoneMask = 0L
     }
 }
 
@@ -218,7 +266,8 @@ class KoiEntity(
     val variant: Int, // 0 = ivory-vermilion, 1 = soft-gold, 2 = moon-silver
     var swimPhase: Float = 0f,
     var turnTargetOffset: Float = 0f,
-    var turnTimer: Float = 2f
+    var turnTimer: Float = 2f,
+    var shimmerGlow: Float = 0f
 ) {
     val segmentCount = 7
     val spineX = FloatArray(segmentCount) { x }

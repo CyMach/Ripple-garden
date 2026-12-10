@@ -9,13 +9,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -23,6 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.screens.GameScreen
+import com.example.ui.screens.GardenJournalOverlay
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LevelSelectScreen
 import com.example.ui.screens.SanctuaryStoreScreen
@@ -60,9 +68,13 @@ fun RippleGardenApp(
     viewModel: RippleGardenViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val frameTick by viewModel.frameTick.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalContext.current.findActivity()
+
+    // Lambda passed into PondCanvas DrawScope — never triggers Compose recomposition at 60fps
+    val frameTickProvider = remember(viewModel) {
+        { viewModel.frameTickState.longValue }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -77,7 +89,9 @@ fun RippleGardenApp(
     }
 
     val batterySaver = uiState.settings.batterySaver30Fps
-    LaunchedEffect(batterySaver) {
+    val canvasActive = uiState.screen == AppScreen.HOME || uiState.screen == AppScreen.GAME
+    LaunchedEffect(batterySaver, canvasActive) {
+        if (!canvasActive) return@LaunchedEffect
         var lastNanos = 0L
         val minFrameNanos = if (batterySaver) 33_333_333L else 0L
         while (true) {
@@ -96,80 +110,99 @@ fun RippleGardenApp(
         }
     }
 
-    Crossfade(
-        targetState = uiState.screen,
-        animationSpec = tween(durationMillis = if (uiState.settings.reducedMotion) 120 else 280),
-        label = "screen_crossfade"
-    ) { screen ->
-        when (screen) {
-            AppScreen.HOME -> HomeScreen(
-                uiState = uiState,
-                simulation = viewModel.simulation,
-                frameTick = frameTick,
-                onPondTap = viewModel::onPondTapped,
-                onPondSkim = viewModel::onPondSkimmed,
-                onContinue = viewModel::continueJourney,
-                onOpenDailyPond = viewModel::startDailyPond,
-                onOpenPuzzleGarden = viewModel::openLevelSelect,
-                onOpenFreePond = viewModel::startFreePond,
-                onOpenEndlessGarden = { viewModel.startEndlessGarden() },
-                onOpenStore = { viewModel.openStore(AppScreen.HOME) },
-                onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
-                onCycleTheme = viewModel::cycleHomeTheme
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        Crossfade(
+            targetState = uiState.screen,
+            animationSpec = tween(durationMillis = if (uiState.settings.reducedMotion) 120 else 260),
+            label = "screen_crossfade"
+        ) { screen ->
+            when (screen) {
+                AppScreen.HOME -> HomeScreen(
+                    uiState = uiState,
+                    simulation = viewModel.simulation,
+                    frameTickProvider = frameTickProvider,
+                    onPondTap = viewModel::onPondTapped,
+                    onPondSkim = viewModel::onPondSkimmed,
+                    onContinue = viewModel::continueJourney,
+                    onOpenDailyPond = viewModel::startDailyPond,
+                    onOpenPuzzleGarden = viewModel::openLevelSelect,
+                    onOpenFreePond = viewModel::startFreePond,
+                    onOpenEndlessGarden = { viewModel.startEndlessGarden() },
+                    onOpenStore = { viewModel.openStore(AppScreen.HOME) },
+                    onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
+                    onOpenJournal = viewModel::openJournal,
+                    onCycleTheme = viewModel::cycleHomeTheme
+                )
 
-            AppScreen.LEVEL_SELECT -> LevelSelectScreen(
-                uiState = uiState,
-                onBack = viewModel::navigateHome,
-                onSelectLevel = viewModel::startPuzzleLevel,
-                onOpenStore = { viewModel.openStore(AppScreen.LEVEL_SELECT) }
-            )
+                AppScreen.LEVEL_SELECT -> LevelSelectScreen(
+                    uiState = uiState,
+                    onBack = viewModel::navigateHome,
+                    onSelectLevel = viewModel::startPuzzleLevel,
+                    onOpenStore = { viewModel.openStore(AppScreen.LEVEL_SELECT) },
+                    onOpenJournal = viewModel::openJournal
+                )
 
-            AppScreen.GAME -> GameScreen(
-                uiState = uiState,
-                simulation = viewModel.simulation,
-                frameTick = frameTick,
-                onPondTap = viewModel::onPondTapped,
-                onPondSkim = viewModel::onPondSkimmed,
-                onBack = viewModel::navigateHome,
-                onUndo = viewModel::undoRipple,
-                onReset = viewModel::resetCurrentPond,
-                onHint = viewModel::requestHint,
-                onTogglePause = viewModel::togglePause,
-                onOpenSettings = { viewModel.openSettings(AppScreen.GAME) },
-                onNextLevel = viewModel::nextLevelOrStage,
-                onSelectFreePondTool = viewModel::selectFreePondTool,
-                onCycleFreePondTheme = viewModel::cycleFreePondTheme
-            )
+                AppScreen.GAME -> GameScreen(
+                    uiState = uiState,
+                    simulation = viewModel.simulation,
+                    frameTickProvider = frameTickProvider,
+                    onPondTap = viewModel::onPondTapped,
+                    onPondSkim = viewModel::onPondSkimmed,
+                    onBack = viewModel::navigateHome,
+                    onUndo = viewModel::undoRipple,
+                    onReset = viewModel::resetCurrentPond,
+                    onHint = viewModel::requestHint,
+                    onTogglePause = viewModel::togglePause,
+                    onOpenSettings = { viewModel.openSettings(AppScreen.GAME) },
+                    onNextLevel = viewModel::nextLevelOrStage,
+                    onSelectFreePondTool = viewModel::selectFreePondTool,
+                    onToggleSoftRain = viewModel::toggleFreePondSoftRain,
+                    onCycleFreePondTheme = viewModel::cycleFreePondTheme
+                )
 
-            AppScreen.SETTINGS -> SettingsScreen(
-                uiState = uiState,
-                onBack = viewModel::closeSettings,
-                onAudioModeChange = viewModel::setAudioMode,
-                onMusicVolumeChange = viewModel::setMusicVolume,
-                onSfxVolumeChange = viewModel::setSfxVolume,
-                onAmbientVolumeChange = viewModel::setAmbientVolume,
-                onHapticsChange = viewModel::setHapticsEnabled,
-                onReducedMotionChange = viewModel::setReducedMotion,
-                onHighContrastChange = viewModel::setHighContrast,
-                onBatterySaverChange = viewModel::setBatterySaver30Fps,
-                onThemeChange = viewModel::setPreferredTheme,
-                onFlowerStyleChange = viewModel::setFlowerStyle,
-                onParticleStyleChange = viewModel::setParticleStyle,
-                onKoiStyleChange = viewModel::setKoiStyle,
-                onSoundscapeStyleChange = viewModel::setSoundscapeStyle,
-                onOpenStore = { viewModel.openStore(AppScreen.SETTINGS) },
-                onResetProgress = viewModel::resetProgress,
-                onToggleDebugPreviewProduct = viewModel::toggleDebugPreviewProduct,
-                onClearDebugPreviewProducts = viewModel::clearDebugPreviewProducts
-            )
+                AppScreen.SETTINGS -> SettingsScreen(
+                    uiState = uiState,
+                    onBack = viewModel::closeSettings,
+                    onAudioModeChange = viewModel::setAudioMode,
+                    onMusicVolumeChange = viewModel::previewMusicVolume,
+                    onSfxVolumeChange = viewModel::previewSfxVolume,
+                    onAmbientVolumeChange = viewModel::previewAmbientVolume,
+                    onVolumeCommit = viewModel::commitVolumeSettings,
+                    onHapticsChange = viewModel::setHapticsEnabled,
+                    onReducedMotionChange = viewModel::setReducedMotion,
+                    onHighContrastChange = viewModel::setHighContrast,
+                    onBatterySaverChange = viewModel::setBatterySaver30Fps,
+                    onThemeChange = viewModel::setPreferredTheme,
+                    onFlowerStyleChange = viewModel::setFlowerStyle,
+                    onParticleStyleChange = viewModel::setParticleStyle,
+                    onKoiStyleChange = viewModel::setKoiStyle,
+                    onSoundscapeStyleChange = viewModel::setSoundscapeStyle,
+                    onOpenStore = { viewModel.openStore(AppScreen.SETTINGS) },
+                    onResetProgress = viewModel::resetProgress,
+                    onToggleDebugPreviewProduct = viewModel::toggleDebugPreviewProduct,
+                    onClearDebugPreviewProducts = viewModel::clearDebugPreviewProducts
+                )
 
-            AppScreen.STORE -> SanctuaryStoreScreen(
+                AppScreen.STORE -> SanctuaryStoreScreen(
+                    uiState = uiState,
+                    onBack = viewModel::closeStore,
+                    onPurchase = { product -> viewModel.purchaseProduct(activity, product) },
+                    onRestorePurchases = viewModel::restorePurchases,
+                    onDismissMessage = viewModel::dismissBillingMessage
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = uiState.showJournalSheet,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(180))
+        ) {
+            GardenJournalOverlay(
                 uiState = uiState,
-                onBack = viewModel::closeStore,
-                onPurchase = { product -> viewModel.purchaseProduct(activity, product) },
-                onRestorePurchases = viewModel::restorePurchases,
-                onDismissMessage = viewModel::dismissBillingMessage
+                onDismiss = viewModel::closeJournal,
+                onSelectFlowerStyle = viewModel::setFlowerStyle,
+                onSelectParticleStyle = viewModel::setParticleStyle
             )
         }
     }

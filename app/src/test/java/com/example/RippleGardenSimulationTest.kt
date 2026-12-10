@@ -1,21 +1,30 @@
 package com.example
 
+import com.example.data.DailyPondGenerator
 import com.example.data.EndlessGenerator
 import com.example.data.GameRepository
 import com.example.data.LevelCatalog
 import com.example.engine.CaptureState
 import com.example.engine.PondSimulation
+import com.example.model.CurrentZoneConfig
+import com.example.model.Entitlements
 import com.example.model.FlowerConfig
 import com.example.model.GameMode
+import com.example.model.KoiStyle
 import com.example.model.LevelDefinition
 import com.example.model.PondTheme
+import com.example.model.ResonanceBellConfig
 import com.example.model.SeedColor
 import com.example.model.SeedConfig
 import com.example.model.SimulationEvent
+import com.example.model.SoundscapeStyle
 import com.example.model.StoneConfig
+import com.example.model.StoreProduct
+import com.example.security.SecurityIntegrityHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.hypot
@@ -23,8 +32,8 @@ import kotlin.math.hypot
 class RippleGardenSimulationTest {
 
     @Test
-    fun allFortyFiveLevelsAreValidAndWellSpaced() {
-        assertEquals(45, LevelCatalog.levels.size)
+    fun allSixtyLevelsAreValidAndWellSpaced() {
+        assertEquals(60, LevelCatalog.levels.size)
         LevelCatalog.levels.forEachIndexed { index, level ->
             assertEquals(index + 1, level.id)
             assertTrue("Level ${level.id} must have seeds", level.seeds.isNotEmpty())
@@ -134,62 +143,65 @@ class RippleGardenSimulationTest {
             assertEquals(def.seeds.size, def.flowers.size)
         }
 
-        val encoded = GameRepository.encodeCompletedLevels(mapOf(1 to 3, 2 to 2, 15 to 1))
+        val encoded = GameRepository.encodeCompletedLevels(mapOf(1 to 3, 2 to 2, 60 to 1))
         val decoded = GameRepository.decodeCompletedLevels(encoded)
-        assertEquals(mapOf(1 to 3, 2 to 2, 15 to 1), decoded)
+        assertEquals(mapOf(1 to 3, 2 to 2, 60 to 1), decoded)
 
-        val corrupted = GameRepository.decodeCompletedLevels("bad:data,1:3,999:5,abc")
+        val corrupted = GameRepository.decodeCompletedLevels("bad:data,1:3,999:5,61:2,abc")
         assertEquals(mapOf(1 to 3), corrupted)
+
+        val oversized = "1:3," + "a".repeat(4000)
+        assertEquals(mapOf(1 to 3), GameRepository.decodeCompletedLevels(oversized))
     }
 
     @Test
     fun entitlementsGateChaptersAndSeasonalPacksCorrectly() {
-        val freeUser = com.example.model.Entitlements()
+        val freeUser = Entitlements()
         assertFalse(freeUser.hasFullGarden)
         assertTrue(freeUser.isLevelUnlockedByPurchase(1))
         assertTrue(freeUser.isLevelUnlockedByPurchase(10))
         assertFalse(freeUser.isLevelUnlockedByPurchase(11))
-        assertFalse(freeUser.isLevelUnlockedByPurchase(30))
+        assertFalse(freeUser.isLevelUnlockedByPurchase(60))
         assertTrue(freeUser.isThemeOwned(PondTheme.MORNING))
         assertTrue(freeUser.isThemeOwned(PondTheme.MOONLIT))
         assertFalse(freeUser.isThemeOwned(PondTheme.SAKURA_SPRING))
         assertFalse(freeUser.isThemeOwned(PondTheme.AUTUMN_MAPLE))
         assertFalse(freeUser.isThemeOwned(PondTheme.WINTER_LANTERNS))
-        assertTrue(freeUser.isKoiStyleOwned(com.example.model.KoiStyle.CLASSIC_POND))
-        assertFalse(freeUser.isKoiStyleOwned(com.example.model.KoiStyle.IMPERIAL_CALICO))
-        assertTrue(freeUser.isSoundscapeOwned(com.example.model.SoundscapeStyle.TRANQUIL_POND))
-        assertFalse(freeUser.isSoundscapeOwned(com.example.model.SoundscapeStyle.SPRING_RAIN))
+        assertTrue(freeUser.isKoiStyleOwned(KoiStyle.CLASSIC_POND))
+        assertFalse(freeUser.isKoiStyleOwned(KoiStyle.IMPERIAL_CALICO))
+        assertTrue(freeUser.isSoundscapeOwned(SoundscapeStyle.TRANQUIL_POND))
+        assertFalse(freeUser.isSoundscapeOwned(SoundscapeStyle.SPRING_RAIN))
 
-        val fullUnlock = com.example.model.Entitlements(
-            ownedProductIds = setOf(com.example.model.StoreProduct.FULL_GARDEN_UNLOCK.productId)
+        val fullUnlock = Entitlements(
+            ownedProductIds = setOf(StoreProduct.FULL_GARDEN_UNLOCK.productId)
         )
         assertTrue(fullUnlock.hasFullGarden)
         assertTrue(fullUnlock.isLevelUnlockedByPurchase(11))
-        assertTrue(fullUnlock.isLevelUnlockedByPurchase(30))
+        assertTrue(fullUnlock.isLevelUnlockedByPurchase(60))
         assertFalse(fullUnlock.hasSakuraPack)
         assertFalse(fullUnlock.isThemeOwned(PondTheme.SAKURA_SPRING))
 
-        val sakuraOnly = com.example.model.Entitlements(
-            ownedProductIds = setOf(com.example.model.StoreProduct.SAKURA_SPRING_PACK.productId)
+        val sakuraOnly = Entitlements(
+            ownedProductIds = setOf(StoreProduct.SAKURA_SPRING_PACK.productId)
         )
         assertFalse(sakuraOnly.hasFullGarden)
         assertTrue(sakuraOnly.hasSakuraPack)
         assertTrue(sakuraOnly.isThemeOwned(PondTheme.SAKURA_SPRING))
-        assertTrue(sakuraOnly.isKoiStyleOwned(com.example.model.KoiStyle.IMPERIAL_CALICO))
-        assertTrue(sakuraOnly.isSoundscapeOwned(com.example.model.SoundscapeStyle.SPRING_RAIN))
+        assertTrue(sakuraOnly.isKoiStyleOwned(KoiStyle.IMPERIAL_CALICO))
+        assertTrue(sakuraOnly.isSoundscapeOwned(SoundscapeStyle.SPRING_RAIN))
         assertFalse(sakuraOnly.isThemeOwned(PondTheme.AUTUMN_MAPLE))
 
-        val bundleOwner = com.example.model.Entitlements(
-            ownedProductIds = setOf(com.example.model.StoreProduct.COMPLETE_SANCTUARY.productId)
+        val bundleOwner = Entitlements(
+            ownedProductIds = setOf(StoreProduct.COMPLETE_SANCTUARY.productId)
         )
         assertTrue(bundleOwner.hasCompleteBundle)
         assertTrue(bundleOwner.hasFullGarden)
-        assertTrue(bundleOwner.isLevelUnlockedByPurchase(30))
+        assertTrue(bundleOwner.isLevelUnlockedByPurchase(60))
         assertTrue(bundleOwner.isThemeOwned(PondTheme.SAKURA_SPRING))
         assertTrue(bundleOwner.isThemeOwned(PondTheme.AUTUMN_MAPLE))
         assertTrue(bundleOwner.isThemeOwned(PondTheme.WINTER_LANTERNS))
-        assertTrue(bundleOwner.isKoiStyleOwned(com.example.model.KoiStyle.CELESTIAL_SILVER))
-        assertTrue(bundleOwner.isSoundscapeOwned(com.example.model.SoundscapeStyle.FROST_HARP))
+        assertTrue(bundleOwner.isKoiStyleOwned(KoiStyle.CELESTIAL_SILVER))
+        assertTrue(bundleOwner.isSoundscapeOwned(SoundscapeStyle.FROST_HARP))
     }
 
     @Test
@@ -228,7 +240,7 @@ class RippleGardenSimulationTest {
             recommendedRipples = 2,
             seeds = listOf(SeedConfig(1, 0.50f, 0.65f, SeedColor.WARM_GOLD, 1)),
             flowers = listOf(FlowerConfig(1, 0.50f, 0.25f, SeedColor.WARM_GOLD)),
-            bells = listOf(com.example.model.ResonanceBellConfig(0.50f, 0.90f, pitchIndex = 2))
+            bells = listOf(ResonanceBellConfig(0.50f, 0.90f, pitchIndex = 2))
         )
         val sim = PondSimulation()
         sim.loadLevel(level, GameMode.PUZZLE)
@@ -246,15 +258,112 @@ class RippleGardenSimulationTest {
     }
 
     @Test
-    fun dailyPondGeneratorIsDeterministicPerDate() {
-        val dayA1 = com.example.data.DailyPondGenerator.generateForDateKey("2026-12-10")
-        val dayA2 = com.example.data.DailyPondGenerator.generateForDateKey("2026-12-10")
-        val dayB = com.example.data.DailyPondGenerator.generateForDateKey("2026-12-11")
+    fun swirlingEddyCurvesSeedTangentially() {
+        val level = LevelDefinition(
+            id = 503,
+            title = "Eddy Test",
+            theme = PondTheme.MOONLIT,
+            recommendedRipples = 2,
+            seeds = listOf(SeedConfig(1, 0.50f, 0.68f, SeedColor.WARM_GOLD, 1)),
+            flowers = listOf(FlowerConfig(1, 0.85f, 0.30f, SeedColor.WARM_GOLD)),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.80f, radius = 0.24f, dirX = 0f, dirY = 0f, strength = 0.30f, swirl = 1f)
+            )
+        )
+        val sim = PondSimulation()
+        sim.loadLevel(level, GameMode.PUZZLE)
+        repeat(60) { sim.step(1f / 60f) }
+
+        // Seed starts directly above eddy center; clockwise swirl (+1f) pushes it rightward (+x)
+        assertTrue("Clockwise eddy should sweep seed above center toward +X", sim.seeds[0].x > 0.53f)
+    }
+
+    @Test
+    fun harmonicBloomChainTriggersWhenTwoFlowersBloomInRhythm() {
+        val level = LevelDefinition(
+            id = 504,
+            title = "Harmonic Test",
+            theme = PondTheme.MORNING,
+            recommendedRipples = 2,
+            seeds = listOf(
+                SeedConfig(1, 0.35f, 0.72f, SeedColor.WARM_GOLD, 1),
+                SeedConfig(2, 0.65f, 0.72f, SeedColor.SOFT_PINK, 2)
+            ),
+            flowers = listOf(
+                FlowerConfig(1, 0.35f, 0.60f, SeedColor.WARM_GOLD),
+                FlowerConfig(2, 0.65f, 0.60f, SeedColor.SOFT_PINK)
+            )
+        )
+        val sim = PondSimulation()
+        sim.loadLevel(level, GameMode.PUZZLE)
+        sim.spawnRipple(0.50f, 0.86f, power = 0.5f)
+
+        var maxChainSeen = 0
+        repeat(180) {
+            for (e in sim.step(1f / 60f)) {
+                if (e is SimulationEvent.FlowerBloomed && e.harmonicChain > maxChainSeen) {
+                    maxChainSeen = e.harmonicChain
+                }
+            }
+        }
+        assertTrue("Twin flowers blooming together should trigger Harmonic Bloom x2", maxChainSeen >= 2)
+    }
+
+    @Test
+    fun dailyPondGeneratorIsDeterministicAndCalculatesYesterdayKey() {
+        val dayA1 = DailyPondGenerator.generateForDateKey("2026-12-10")
+        val dayA2 = DailyPondGenerator.generateForDateKey("2026-12-10")
+        val dayB = DailyPondGenerator.generateForDateKey("2026-12-11")
 
         assertEquals(dayA1.title, dayA2.title)
         assertEquals(dayA1.seeds.size, dayA2.seeds.size)
         assertEquals(dayA1.bells.size, dayA2.bells.size)
         assertTrue("Daily pond must include at least one resonance bell", dayA1.bells.isNotEmpty())
         assertTrue("Daily pond must have matching seeds and flowers", dayB.seeds.size == dayB.flowers.size)
+
+        assertEquals("2026-12-09", DailyPondGenerator.yesterdayKey("2026-12-10"))
+        assertEquals("2026-02-28", DailyPondGenerator.yesterdayKey("2026-03-01"))
+        assertEquals("2024-02-29", DailyPondGenerator.yesterdayKey("2024-03-01"))
+    }
+
+    @Test
+    fun securityIntegrityHelperDetectsEntitlementTamperingAndSanitizesInputs() {
+        val helper = SecurityIntegrityHelper(
+            appPackageName = "com.aistudio.ripplegarden.qwrtxz",
+            testKeyOverride = "unit-test-hmac-key-material".toByteArray()
+        )
+        val owned = setOf(
+            StoreProduct.FULL_GARDEN_UNLOCK.productId,
+            "injected_fake_product_id"
+        )
+        val envelope = helper.signEntitlements(owned)
+        val verified = helper.verifyEntitlements(envelope)
+
+        assertNotNull("Valid signed envelope must verify", verified)
+        assertEquals(setOf(StoreProduct.FULL_GARDEN_UNLOCK.productId), verified)
+
+        // Tampering with payload must fail verification
+        val tamperedPayload = envelope.replace(
+            StoreProduct.FULL_GARDEN_UNLOCK.productId,
+            StoreProduct.COMPLETE_SANCTUARY.productId
+        )
+        assertNull("Tampered product payload must be rejected", helper.verifyEntitlements(tamperedPayload))
+
+        // Tampering with signature must fail verification
+        val lastChar = if (envelope.endsWith("0")) "1" else "0"
+        val tamperedSig = envelope.dropLast(1) + lastChar
+        assertNull("Tampered HMAC tag must be rejected", helper.verifyEntitlements(tamperedSig))
+
+        // Cross-package replay must fail verification
+        val otherPkgHelper = SecurityIntegrityHelper(
+            appPackageName = "com.evil.clone",
+            testKeyOverride = "unit-test-hmac-key-material".toByteArray()
+        )
+        assertNull("Envelope bound to different package must be rejected", otherPkgHelper.verifyEntitlements(envelope))
+
+        // Date key validation
+        assertTrue(SecurityIntegrityHelper.isValidDateKey("2026-12-10"))
+        assertFalse(SecurityIntegrityHelper.isValidDateKey("2026-12-10; DROP TABLE"))
+        assertFalse(SecurityIntegrityHelper.isValidDateKey("not-a-date"))
     }
 }

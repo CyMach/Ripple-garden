@@ -74,7 +74,8 @@ enum class FlowerStyle(
 ) {
     LOTUS("Classic Lotus", 0),
     STARLIGHT_LILY("Starlight Lily", 9),
-    WATER_CAMELLIA("Water Camellia", 24)
+    WATER_CAMELLIA("Water Camellia", 24),
+    IMPERIAL_PEONY("Imperial Peony", 60)
 }
 
 enum class ParticleStyle(
@@ -83,7 +84,8 @@ enum class ParticleStyle(
 ) {
     FIREFLIES("Pond Fireflies", 0),
     BLOSSOM_PETALS("Drifting Petals", 15),
-    STARLIGHT_MOTES("Starlight Motes", 36)
+    STARLIGHT_MOTES("Starlight Motes", 36),
+    LANTERN_SPARKS("Lantern Sparks", 90)
 }
 
 enum class SeedColor(val label: String, val symbolIndex: Int) {
@@ -105,6 +107,7 @@ enum class FreePondTool {
     FLOWER,
     STONE,
     CURRENT,
+    EDDY,
     GLOW_PLANT,
     BELL
 }
@@ -117,8 +120,8 @@ data class SeedConfig(
     val color: SeedColor,
     val targetFlowerId: Int,
     val mass: Float = 1.0f,
-    val damping: Float = 0.972f,
-    val maxSpeed: Float = 0.64f
+    val damping: Float = 0.978f,
+    val maxSpeed: Float = 0.68f
 )
 
 @Immutable
@@ -146,7 +149,8 @@ data class CurrentZoneConfig(
     val radius: Float,
     val dirX: Float,
     val dirY: Float,
-    val strength: Float = 0.24f
+    val strength: Float = 0.24f,
+    val swirl: Float = 0f // 0 = linear stream, +1 = clockwise swirling eddy, -1 = counter-clockwise
 )
 
 @Immutable
@@ -217,7 +221,9 @@ data class GameProgress(
     val onboardingCompleted: Boolean = false,
     val freePondTheme: PondTheme = PondTheme.MORNING,
     val lastCompletedDailyKey: String = "",
-    val totalDailyBlooms: Int = 0
+    val totalDailyBlooms: Int = 0,
+    val dailyStreak: Int = 0,
+    val harmonicBloomsCount: Int = 0
 ) {
     val totalPetals: Int
         get() = completedLevels.values.sum()
@@ -225,15 +231,16 @@ data class GameProgress(
     val highestUnlockedLevel: Int
         get() {
             val maxCompleted = completedLevels.keys.maxOrNull() ?: 0
-            return (maxCompleted + 1).coerceIn(1, 45)
+            return (maxCompleted + 1).coerceIn(1, 60)
         }
 }
 
 sealed interface SimulationEvent {
     data class RippleCreated(val x: Float, val y: Float, val power: Float = 0f) : SimulationEvent
     data class SeedNudged(val intensity: Float) : SimulationEvent
-    data class FlowerBloomed(val flowerIndex: Int, val color: SeedColor) : SimulationEvent
+    data class FlowerBloomed(val flowerIndex: Int, val color: SeedColor, val harmonicChain: Int = 1) : SimulationEvent
     data class GlowPlantPulsed(val x: Float, val y: Float) : SimulationEvent
     data class BellChimed(val x: Float, val y: Float, val pitchIndex: Int) : SimulationEvent
-    data class LevelCompleted(val ripplesUsed: Int, val petalsEarned: Int) : SimulationEvent
+    data class SoftRaindrop(val x: Float, val y: Float) : SimulationEvent
+    data class LevelCompleted(val ripplesUsed: Int, val petalsEarned: Int, val maxHarmonicChain: Int = 1) : SimulationEvent
 }

@@ -15,6 +15,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.example.model.BillingUiState
 import com.example.model.StoreProduct
+import com.example.security.SecurityIntegrityHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,14 +24,23 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Google Play Billing Library 7.x manager for one-time non-consumable unlocks
+ * Hardened Google Play Billing Library 7.x manager for one-time non-consumable unlocks
  * (Full Garden Unlock, Seasonal Cosmetic & Soundscape Packs, and Complete Sanctuary Bundle).
+ *
+ * Security hardening:
+ * - Validates purchase packageName, non-blank purchaseToken, and strict StoreProduct allowlist.
+ * - Requires successful acknowledgement before persisting newly purchased items.
+ * - Authoritatively reconciles active entitlements on connected Play Store queries.
+ * - Sanitizes all user-facing messages so internal billing debug strings are never exposed.
  */
 class PlayBillingManager(
     context: Context,
     private val scope: CoroutineScope,
-    private val onPurchasesVerified: suspend (Set<String>) -> Unit
+    private val onPurchasesVerified: suspend (Set<String>) -> Unit,
+    private val onPurchasesReconciled: suspend (Set<String>) -> Unit = onPurchasesVerified
 ) : PurchasesUpdatedListener {
+
+    private val appPackageName: String = context.applicationContext.packageName
 
     private val _billingState = MutableStateFlow(BillingUiState())
     val billingState: StateFlow<BillingUiState> = _billingState.asStateFlow()
@@ -114,7 +124,7 @@ class PlayBillingManager(
         if (details == null) {
             _billingState.update {
                 it.copy(
-                    statusMessage = "Product \"${product.productId}\" isn't active in Google Play Console yet. Create matching one-time products in Play Console to test live checkout."
+                    statusMessage = "This unlock isn't active in Google Play right now. Please try again shortly."
                 )
             }
             queryProductDetails()
@@ -132,7 +142,7 @@ class PlayBillingManager(
         val result = billingClient.launchBillingFlow(activity, flowParams)
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {
             _billingState.update {
-                it.copy(statusMessage = "Unable to open Google Play checkout (${result.debugMessage.ifBlank { "code ${result.responseCode}" }}).")
+                it.copy(statusMessage = "Unable to open Google Play checkout right now. Please try again.")
             }
         }
     }
@@ -157,10 +167,12 @@ class PlayBillingManager(
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                 val priceMap = mutableMapOf<String, String>()
                 detailsList.forEach { details ->
-                    productDetailsMap[details.productId] = details
-                    val formatted = details.oneTimePurchaseOfferDetails?.formattedPrice
-                    if (!formatted.isNullOrBlank()) {
-                        priceMap[details.productId] = formatted
+                    if (SecurityIntegrityHelper.isValidProductId(details.productId)) {
+                        productDetailsMap[details.productId] = details
+                        val formatted = details.oneTimePurchaseOfferDetails?.formattedPrice
+                        if (!formatted.isNullOrBlank()) {
+                            priceMap[details.productId] = formatted
+                        }
                     }
                 }
                 _billingState.update { it.copy(localizedPrices = priceMap) }
@@ -175,7 +187,11 @@ class PlayBillingManager(
 
         billingClient.queryPurchasesAsync(params) { result, purchases ->
             if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                handlePurchaseList(purchases, showRestoredMessage)
+                handlePurchaseList(
+                    purchases = purchases,
+                    showRestoredMessage = showRestoredMessage,
+                    isAuthoritativeQuery = true
+                )
             } else if (showRestoredMessage) {
                 _billingState.update {
                     it.copy(statusMessage = "Couldn't reach Google Play right now. Please try again later.")
@@ -188,7 +204,11 @@ class PlayBillingManager(
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 if (!purchases.isNullOrEmpty()) {
-                    handlePurchaseList(purchases, showRestoredMessage = false)
+                    handlePurchaseList(
+                        purchases = purchases,
+                        showRestoredMessage = false,
+                        isAuthoritativeQuery = false
+                    )
                 }
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
@@ -205,34 +225,69 @@ class PlayBillingManager(
         }
     }
 
-    private fun handlePurchaseList(purchases: List<Purchase>, showRestoredMessage: Boolean) {
-        val verifiedIds = mutableSetOf<String>()
+    private fun isStructurallyValidPurchase(purchase: Purchase): Boolean {
+        if (purchase.packageName.isNotBlank() && purchase.packageName != appPackageName) {
+            return false
+        }
+        if (purchase.purchaseToken.isBlank()) {
+            return false
+        }
+        return true
+    }
+
+    private fun handlePurchaseList(
+        purchases: List<Purchase>,
+        showRestoredMessage: Boolean,
+        isAuthoritativeQuery: Boolean
+    ) {
+        val acknowledgedIds = mutableSetOf<String>()
         val pendingIds = mutableSetOf<String>()
+        val unacknowledgedPurchases = mutableListOf<Pair<Purchase, Set<String>>>()
 
         for (purchase in purchases) {
+            if (!isStructurallyValidPurchase(purchase)) continue
+            val validProducts = SecurityIntegrityHelper.sanitizeProductIds(purchase.products.toSet())
+            if (validProducts.isEmpty()) continue
+
             when (purchase.purchaseState) {
                 Purchase.PurchaseState.PURCHASED -> {
-                    verifiedIds.addAll(purchase.products)
-                    if (!purchase.isAcknowledged) {
-                        val ackParams = AcknowledgePurchaseParams.newBuilder()
-                            .setPurchaseToken(purchase.purchaseToken)
-                            .build()
-                        billingClient.acknowledgePurchase(ackParams) { /* acknowledged */ }
+                    if (purchase.isAcknowledged) {
+                        acknowledgedIds.addAll(validProducts)
+                    } else {
+                        unacknowledgedPurchases.add(purchase to validProducts)
                     }
                 }
                 Purchase.PurchaseState.PENDING -> {
-                    pendingIds.addAll(purchase.products)
+                    pendingIds.addAll(validProducts)
                 }
                 else -> Unit
             }
         }
 
+        // Acknowledge any newly purchased items and grant only after Play confirms acknowledgement
+        for ((purchase, validProducts) in unacknowledgedPurchases) {
+            val ackParams = AcknowledgePurchaseParams.newBuilder()
+                .setPurchaseToken(purchase.purchaseToken)
+                .build()
+            billingClient.acknowledgePurchase(ackParams) { ackResult ->
+                if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    scope.launch {
+                        onPurchasesVerified(validProducts)
+                    }
+                    _billingState.update {
+                        it.copy(statusMessage = "Thank you for supporting Ripple Garden!")
+                    }
+                }
+            }
+        }
+
+        val hasAnyActive = acknowledgedIds.isNotEmpty() || unacknowledgedPurchases.isNotEmpty()
         _billingState.update { state ->
             val msg = when {
                 pendingIds.isNotEmpty() -> "Your purchase is pending confirmation from Google Play and will unlock automatically once complete."
-                showRestoredMessage && verifiedIds.isNotEmpty() -> "Purchases restored. Welcome back to your garden!"
+                showRestoredMessage && hasAnyActive -> "Purchases restored. Welcome back to your garden!"
                 showRestoredMessage -> "No previous Google Play purchases were found for this account."
-                verifiedIds.isNotEmpty() -> "Thank you for supporting Ripple Garden!"
+                !isAuthoritativeQuery && acknowledgedIds.isNotEmpty() -> "Thank you for supporting Ripple Garden!"
                 else -> state.statusMessage
             }
             state.copy(
@@ -241,9 +296,20 @@ class PlayBillingManager(
             )
         }
 
-        if (verifiedIds.isNotEmpty()) {
+        if (isAuthoritativeQuery) {
+            // Reconcile only if there are no in-flight acknowledgements that would race with reconciliation
+            if (unacknowledgedPurchases.isEmpty()) {
+                scope.launch {
+                    onPurchasesReconciled(acknowledgedIds)
+                }
+            } else if (acknowledgedIds.isNotEmpty()) {
+                scope.launch {
+                    onPurchasesVerified(acknowledgedIds)
+                }
+            }
+        } else if (acknowledgedIds.isNotEmpty()) {
             scope.launch {
-                onPurchasesVerified(verifiedIds)
+                onPurchasesVerified(acknowledgedIds)
             }
         }
     }

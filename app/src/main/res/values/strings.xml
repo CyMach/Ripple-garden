@@ -28,6 +28,9 @@
     <string name="chapter_morning">Morning Pond</string>
     <string name="chapter_twilight">Twilight Pond</string>
     <string name="chapter_moonlit">Moonlit Pond</string>
+    <string name="chapter_sanctuary">Starlight Sanctuary</string>
+    <string name="chapter_lanterns">Whispering Lanterns</string>
+    <string name="journal_title">Garden Journal</string>
     <string name="level_label">Pond %1$d</string>
     <string name="endless_stage_label">Stage %1$d</string>
     <string name="ripples_count">Ripples: %1$d</string>
@@ -43,6 +46,8 @@
     <string name="tool_flower">Flower</string>
     <string name="tool_stone">Stone</string>
     <string name="tool_current">Current</string>
+    <string name="tool_eddy">Eddy</string>
+    <string name="tool_rain">Soft Rain</string>
     <string name="tool_glow_plant">Glow Plant</string>
     <string name="tool_theme">Theme</string>
     <string name="tool_clear">Reset Pond</string>
