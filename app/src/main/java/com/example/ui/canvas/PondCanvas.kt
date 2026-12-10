@@ -1,9 +1,11 @@
 package com.example.ui.canvas
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -17,11 +19,13 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.example.engine.BedPebbleEntity
 import com.example.engine.CaptureState
 import com.example.engine.CurrentZoneEntity
 import com.example.engine.FlowerEntity
 import com.example.engine.GlowPlantEntity
 import com.example.engine.HintTarget
+import com.example.engine.KoiEntity
 import com.example.engine.LilyPadEntity
 import com.example.engine.POND_HEIGHT
 import com.example.engine.POND_WIDTH
@@ -38,13 +42,22 @@ import com.example.ui.theme.seedPaletteFor
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Full-bleed layered interactive 2D pond Canvas.
- * Handles responsive mapping between normalized pond coordinates and screen pixels,
- * rendering all 9 visual layers smoothly without per-frame Path churn.
+ * Boutique painterly 2D pond Canvas renderer with pre-allocated Path buffers for 60 FPS smoothness.
+ * Layers:
+ * 1. Deep pond gradient & submerged riverbed pebbles
+ * 2. Articulated underwater koi silhouettes + aquatic depth veil
+ * 3. Shimmering caustic light ribbons & gentle current streams
+ * 4. Submerged luminous glow plants, dewdrop lily pads & organic mossy river stones
+ * 5. Sculpted 3-tier Bezier lotus/lily/camellia flowers with golden pollen stamens
+ * 6. Refracted multi-ring capillary ripples & pastel bloom waves
+ * 7. Bioluminescent glowing seeds with silky motion ribbons
+ * 8. Curved willow leaves, burst particles, fireflies/petals & subtle hint ring
  */
 @Composable
 fun PondCanvas(
@@ -56,9 +69,13 @@ fun PondCanvas(
     reducedMotion: Boolean,
     highContrast: Boolean,
     onPondTap: (pondX: Float, pondY: Float) -> Unit,
+    onPondSkim: ((pondX: Float, pondY: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = pondPaletteFor(theme)
+    // Reusable Path objects to avoid any per-frame GC allocations
+    val scratchPath = remember { Path() }
+    val scratchPath2 = remember { Path() }
 
     Canvas(
         modifier = modifier
@@ -71,13 +88,37 @@ fun PondCanvas(
                     val scale = min(width / POND_WIDTH, height / POND_HEIGHT)
                     val offsetX = (width - POND_WIDTH * scale) * 0.5f
                     val offsetY = (height - POND_HEIGHT * scale) * 0.5f
-                    val pondX = (tapOffset.x - offsetX) / scale
-                    val pondY = (tapOffset.y - offsetY) / scale
-                    onPondTap(pondX, pondY)
+                    onPondTap((tapOffset.x - offsetX) / scale, (tapOffset.y - offsetY) / scale)
                 }
             }
+            .then(
+                if (onPondSkim != null) {
+                    Modifier.pointerInput(onPondSkim) {
+                        var lastX = -10f
+                        var lastY = -10f
+                        detectDragGestures(
+                            onDragEnd = { lastX = -10f; lastY = -10f },
+                            onDragCancel = { lastX = -10f; lastY = -10f }
+                        ) { change, _ ->
+                            val width = size.width.toFloat().coerceAtLeast(1f)
+                            val height = size.height.toFloat().coerceAtLeast(1f)
+                            val scale = min(width / POND_WIDTH, height / POND_HEIGHT)
+                            val offsetX = (width - POND_WIDTH * scale) * 0.5f
+                            val offsetY = (height - POND_HEIGHT * scale) * 0.5f
+                            val px = (change.position.x - offsetX) / scale
+                            val py = (change.position.y - offsetY) / scale
+                            if (hypot(px - lastX, py - lastY) >= 0.085f) {
+                                lastX = px
+                                lastY = py
+                                onPondSkim(px, py)
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
-        // Read frameTick so Compose invalidates draw pass cleanly on each simulation step
         @Suppress("UNUSED_VARIABLE")
         val tick = frameTick
 
@@ -88,52 +129,62 @@ fun PondCanvas(
 
         fun toScreen(px: Float, py: Float) = Offset(offsetX + px * scale, offsetY + py * scale)
 
-        // LAYER 1 & 2: Deep water gradient & slowly breathing atmospheric light
+        // LAYER 1: Deep pond basin & faint submerged riverbed pebbles
         drawWaterBackdrop(palette, t, reducedMotion)
+        for (pebble in simulation.bedPebbles) {
+            drawSubmergedBedPebble(pebble, palette, scale, ::toScreen)
+        }
 
-        // LAYER 3: Subtle animated water caustics & highlights
-        drawWaterCaustics(palette, t, reducedMotion)
+        // LAYER 2: Graceful underwater articulated koi + subtle aquatic depth veil
+        for (koi in simulation.koiList) {
+            drawUnderwaterKoi(koi, theme, scale, scratchPath, ::toScreen)
+        }
+        // Soft water-depth tint over koi & bed so surface objects read crisply
+        drawRect(color = palette.waterMid.copy(alpha = 0.24f))
 
-        // LAYER 4: Gentle water current zones
+        // LAYER 3: Organic shimmering caustic light bands & water currents
+        drawWaterCaustics(palette, t, reducedMotion, scratchPath)
         for (cz in simulation.currents) {
             drawCurrentZone(cz, palette, scale, ::toScreen)
         }
 
-        // LAYER 5A: Submerged glow plants
+        // LAYER 4A: Submerged luminous glow plants
         for (gp in simulation.glowPlants) {
-            drawGlowPlant(gp, palette, scale, ::toScreen)
+            drawGlowPlant(gp, palette, t, scale, ::toScreen)
         }
 
-        // LAYER 5B: Lily pads (soft shadows + notched organic pads + veins)
+        // LAYER 4B: Sculpted lily pads with dewdrops
         for (pad in simulation.lilyPads) {
             drawLilyPad(pad, palette, scale, ::toScreen)
         }
 
-        // LAYER 5C: Smooth river stones
+        // LAYER 4C: Sculpted organic river stones with moss & waterline meniscus
         for (stone in simulation.stones) {
-            drawStone(stone, palette, scale, ::toScreen)
+            drawOrganicStone(stone, palette, scale, scratchPath, ::toScreen)
         }
 
-        // LAYER 6A: Flowers (blooming lotus / starlight lily / water camellia)
+        // LAYER 5: Sculpted 3-tier Bezier flowers (Lotus, Starlight Lily, Water Camellia)
         for (flower in simulation.flowers) {
-            drawFlower(
+            drawSculptedFlower(
                 flower = flower,
                 style = flowerStyle,
                 highContrast = highContrast,
                 time = t,
                 scale = scale,
+                petalPath = scratchPath,
+                symbolPath = scratchPath2,
                 toScreen = ::toScreen
             )
         }
 
-        // LAYER 7: Expanding concentric translucent ripples
+        // LAYER 6: Refracted multi-ring capillary ripples & blossom shockwaves
         for (ripple in simulation.ripplePool) {
             if (ripple.active) {
-                drawRipple(ripple, palette, scale, ::toScreen)
+                drawCapillaryRipple(ripple, palette, scale, ::toScreen)
             }
         }
 
-        // LAYER 6B: Floating bioluminescent seeds with silk motion trails
+        // LAYER 7: Bioluminescent floating seeds with continuous glowing silk trails
         for (seed in simulation.seeds) {
             if (seed.captureState != CaptureState.COLLECTED) {
                 drawSeed(
@@ -141,42 +192,45 @@ fun PondCanvas(
                     highContrast = highContrast,
                     reducedMotion = reducedMotion,
                     scale = scale,
+                    symbolPath = scratchPath2,
                     toScreen = ::toScreen
                 )
             }
         }
 
-        // LAYER 8A: Drifting floating leaves
+        // LAYER 8: Sculpted willow leaves, bloom bursts & ambient motes
         for (leaf in simulation.leaves) {
             val pos = toScreen(leaf.x, leaf.y)
             val tint = palette.leafTints[leaf.tintIndex % palette.leafTints.size]
-            drawFloatingLeaf(pos, leaf.size * scale, leaf.angle, tint)
+            drawSculptedLeaf(pos, leaf.size * scale, leaf.angle, tint, scratchPath)
         }
 
-        // LAYER 8B: Bloom particle bursts
         for (p in simulation.burstPool) {
             if (!p.active) continue
             val progress = (p.age / p.lifetime).coerceIn(0f, 1f)
             val alpha = (1f - progress) * (1f - progress)
             val sp = seedPaletteFor(p.color)
             val pos = toScreen(p.x, p.y)
-            val r = p.size * scale * (1f - progress * 0.4f)
+            val r = p.size * scale * (1f - progress * 0.35f)
             drawCircle(
-                color = sp.halo.copy(alpha = alpha * 0.45f),
-                radius = r * 2.2f,
+                brush = Brush.radialGradient(
+                    colors = listOf(sp.halo.copy(alpha = alpha * 0.55f), Color.Transparent),
+                    center = pos,
+                    radius = r * 2.8f
+                ),
+                radius = r * 2.8f,
                 center = pos
             )
             drawCircle(
-                color = sp.core.copy(alpha = alpha * 0.92f),
+                color = sp.core.copy(alpha = alpha * 0.95f),
                 radius = r,
                 center = pos
             )
         }
 
-        // LAYER 8C: Ambient motes / fireflies / drifting petals
-        drawAmbientMotes(simulation, palette, particleStyle, t, reducedMotion, scale, ::toScreen)
+        drawAmbientMotes(simulation, palette, particleStyle, t, reducedMotion, scale, scratchPath, ::toScreen)
 
-        // Optional subtle pulsing hint ring
+        // Subtle pulsing hint ring
         val hint = simulation.activeHint
         if (hint != null && hint.active) {
             drawHintIndicator(hint, palette, t, scale, ::toScreen)
@@ -195,43 +249,206 @@ private fun DrawScope.drawWaterBackdrop(
         )
     )
 
-    val drift = if (reducedMotion) 0f else sin(time * 0.22f) * size.width * 0.08f
-    val driftY = if (reducedMotion) 0f else cos(time * 0.17f) * size.height * 0.04f
-    val glowCenter = Offset(size.width * 0.72f + drift, size.height * 0.18f + driftY)
+    // Slow breathing sunlight/moonlight canopy reflection
+    val driftX = if (reducedMotion) 0f else sin(time * 0.19f) * size.width * 0.09f
+    val driftY = if (reducedMotion) 0f else cos(time * 0.14f) * size.height * 0.045f
+    val glowCenter = Offset(size.width * 0.72f + driftX, size.height * 0.16f + driftY)
     drawRect(
         brush = Brush.radialGradient(
             colors = listOf(palette.atmosphericGlow, Color.Transparent),
             center = glowCenter,
-            radius = size.maxDimension * 0.78f
+            radius = size.maxDimension * 0.82f
         )
     )
 
-    // Soft vignette around outer pond rim for depth
+    // Secondary soft counter-light reflection in lower left for depth
     drawRect(
         brush = Brush.radialGradient(
-            colors = listOf(Color.Transparent, Color(0x45030A10)),
-            center = Offset(size.width * 0.5f, size.height * 0.5f),
-            radius = size.maxDimension * 0.75f
+            colors = listOf(palette.causticHighlight.copy(alpha = 0.10f), Color.Transparent),
+            center = Offset(size.width * 0.18f - driftX * 0.5f, size.height * 0.84f),
+            radius = size.maxDimension * 0.55f
         )
+    )
+
+    // Soft painterly basin vignette
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color(0x5202080E)),
+            center = Offset(size.width * 0.5f, size.height * 0.5f),
+            radius = size.maxDimension * 0.76f
+        )
+    )
+}
+
+private fun DrawScope.drawSubmergedBedPebble(
+    pebble: BedPebbleEntity,
+    palette: PondVisualPalette,
+    scale: Float,
+    toScreen: (Float, Float) -> Offset
+) {
+    val pos = toScreen(pebble.x, pebble.y)
+    val rx = pebble.radiusX * scale
+    val ry = pebble.radiusY * scale
+    val shade = when (pebble.shadeIndex) {
+        0 -> palette.waterDeep
+        1 -> palette.stoneDark
+        else -> Color(0xFF0A1B24)
+    }
+    rotate(degrees = Math.toDegrees(pebble.angle.toDouble()).toFloat(), pivot = pos) {
+        drawOval(
+            color = shade.copy(alpha = 0.24f),
+            topLeft = Offset(pos.x - rx, pos.y - ry),
+            size = Size(rx * 2f, ry * 2f)
+        )
+    }
+}
+
+private fun DrawScope.drawUnderwaterKoi(
+    koi: KoiEntity,
+    theme: PondTheme,
+    scale: Float,
+    path: Path,
+    toScreen: (Float, Float) -> Offset
+) {
+    // Muted, painterly underwater koi colors that harmonize with each pond theme
+    val bodyColor = when (koi.variant % 3) {
+        0 -> if (theme == PondTheme.MOONLIT) Color(0xFF8CA8C4) else Color(0xFFE09F84)
+        1 -> if (theme == PondTheme.MOONLIT) Color(0xFFC8DDF0) else Color(0xFFE8CA8C)
+        else -> Color(0xFFBBD6DE)
+    }
+    val spotColor = when (koi.variant % 3) {
+        0 -> Color(0xFFD96B52)
+        1 -> Color(0xFFF5E6C8)
+        else -> Color(0xFF7B9EB2)
+    }
+    val koiAlpha = when (theme) {
+        PondTheme.MORNING -> 0.34f
+        PondTheme.TWILIGHT -> 0.28f
+        PondTheme.MOONLIT -> 0.25f
+    }
+
+    val n = koi.segmentCount
+    val widthProfile = floatArrayOf(0.18f, 0.23f, 0.21f, 0.16f, 0.11f, 0.065f, 0.03f)
+
+    // Draw soft underwater shadow offset beneath koi
+    for (s in 0 until n) {
+        val pt = toScreen(koi.spineX[s], koi.spineY[s])
+        val r = koi.size * widthProfile[s] * scale
+        drawCircle(
+            color = Color(0x1E02070C),
+            radius = r * 1.1f,
+            center = Offset(pt.x + 8f, pt.y + 12f)
+        )
+    }
+
+    // Translucent sweeping pectoral fins on segment 1
+    val finCenter = toScreen(koi.spineX[1], koi.spineY[1])
+    val headPt = toScreen(koi.spineX[0], koi.spineY[0])
+    val bodyAngle = atan2(headPt.y - finCenter.y, headPt.x - finCenter.x)
+    val finLength = koi.size * 0.42f * scale
+    val finSway = sin(koi.swimPhase * 0.9f) * 10f
+    for (side in listOf(-1f, 1f)) {
+        val deg = Math.toDegrees(bodyAngle.toDouble()).toFloat() + side * (112f + finSway)
+        rotate(degrees = deg, pivot = finCenter) {
+            drawOval(
+                color = bodyColor.copy(alpha = koiAlpha * 0.65f),
+                topLeft = Offset(finCenter.x, finCenter.y - finLength * 0.24f),
+                size = Size(finLength, finLength * 0.48f)
+            )
+        }
+    }
+
+    // Flowing forked tail fin trailing behind the last spine segment
+    val tailBase = toScreen(koi.spineX[n - 1], koi.spineY[n - 1])
+    val prevTail = toScreen(koi.spineX[n - 2], koi.spineY[n - 2])
+    val tailDirX = tailBase.x - prevTail.x
+    val tailDirY = tailBase.y - prevTail.y
+    val tailLen = hypot(tailDirX, tailDirY).coerceAtLeast(1f)
+    val tnx = tailDirX / tailLen
+    val tny = tailDirY / tailLen
+    val tpx = -tny
+    val tpy = tnx
+    val tailReach = koi.size * 0.44f * scale
+    val tailSpread = koi.size * 0.24f * scale
+
+    path.reset()
+    path.moveTo(tailBase.x, tailBase.y)
+    path.quadraticTo(
+        tailBase.x + tnx * tailReach * 0.55f + tpx * tailSpread * 0.7f,
+        tailBase.y + tny * tailReach * 0.55f + tpy * tailSpread * 0.7f,
+        tailBase.x + tnx * tailReach + tpx * tailSpread,
+        tailBase.y + tny * tailReach + tpy * tailSpread
+    )
+    path.quadraticTo(
+        tailBase.x + tnx * tailReach * 0.65f,
+        tailBase.y + tny * tailReach * 0.65f,
+        tailBase.x + tnx * tailReach - tpx * tailSpread,
+        tailBase.y + tny * tailReach - tpy * tailSpread
+    )
+    path.quadraticTo(
+        tailBase.x + tnx * tailReach * 0.55f - tpx * tailSpread * 0.7f,
+        tailBase.y + tny * tailReach * 0.55f - tpy * tailSpread * 0.7f,
+        tailBase.x,
+        tailBase.y
+    )
+    path.close()
+    drawPath(path, color = bodyColor.copy(alpha = koiAlpha * 0.72f))
+
+    // Smooth organic tapered koi body using spine circles & connecting segments
+    for (s in n - 1 downTo 0) {
+        val pt = toScreen(koi.spineX[s], koi.spineY[s])
+        val r = koi.size * widthProfile[s] * scale
+        drawCircle(
+            color = bodyColor.copy(alpha = koiAlpha),
+            radius = r,
+            center = pt
+        )
+    }
+
+    // Delicate dappled koi back markings on segments 1 and 3
+    val spot1 = toScreen(koi.spineX[1], koi.spineY[1])
+    val spot2 = toScreen(koi.spineX[3], koi.spineY[3])
+    drawCircle(
+        color = spotColor.copy(alpha = koiAlpha * 0.78f),
+        radius = koi.size * 0.14f * scale,
+        center = spot1
+    )
+    drawCircle(
+        color = spotColor.copy(alpha = koiAlpha * 0.65f),
+        radius = koi.size * 0.09f * scale,
+        center = spot2
     )
 }
 
 private fun DrawScope.drawWaterCaustics(
     palette: PondVisualPalette,
     time: Float,
-    reducedMotion: Boolean
+    reducedMotion: Boolean,
+    path: Path
 ) {
-    val speed = if (reducedMotion) 0.06f else 0.28f
-    for (i in 0 until 5) {
-        val phase = time * speed + i * 1.45f
-        val cx = size.width * (0.15f + (i * 0.19f) + sin(phase * 0.7f) * 0.06f)
-        val cy = size.height * (0.14f + (i * 0.18f) + cos(phase * 0.6f) * 0.05f)
-        val rx = size.width * (0.24f + (i % 2) * 0.10f)
-        val ry = rx * 0.45f
-        drawOval(
-            color = palette.causticHighlight,
-            topLeft = Offset(cx - rx, cy - ry),
-            size = Size(rx * 2f, ry * 2f)
+    val speed = if (reducedMotion) 0.05f else 0.24f
+    // Soft undulating caustic light ribbons drifting gracefully across the pond
+    for (band in 0 until 4) {
+        val phase = time * speed + band * 1.55f
+        val baseY = size.height * (0.15f + band * 0.23f)
+        path.reset()
+        path.moveTo(-20f, baseY + sin(phase) * 28f)
+        val steps = 6
+        for (i in 1..steps) {
+            val frac = i.toFloat() / steps
+            val x = -20f + (size.width + 40f) * frac
+            val wave = sin(phase + frac * 4.2f) * 26f + cos(phase * 0.7f - frac * 3.1f) * 14f
+            path.lineTo(x, baseY + wave)
+        }
+        drawPath(
+            path = path,
+            color = palette.causticHighlight.copy(alpha = 0.09f),
+            style = Stroke(width = 24f + (band % 2) * 12f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = path,
+            color = palette.causticHighlight.copy(alpha = 0.07f),
+            style = Stroke(width = 5f, cap = StrokeCap.Round)
         )
     }
 }
@@ -245,10 +462,9 @@ private fun DrawScope.drawCurrentZone(
     val center = toScreen(cz.x, cz.y)
     val radiusPx = cz.radius * scale
 
-    // Soft translucent flow basin
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(palette.currentTint.copy(alpha = 0.20f), Color.Transparent),
+            colors = listOf(palette.currentTint.copy(alpha = 0.18f), Color.Transparent),
             center = center,
             radius = radiusPx
         ),
@@ -256,20 +472,18 @@ private fun DrawScope.drawCurrentZone(
         center = center
     )
 
-    // Animated streamlines showing gentle flow direction
     val perpX = -cz.dirY
     val perpY = cz.dirX
-    val streamCount = 3
     for (lane in -1..1) {
-        val laneOffset = lane * radiusPx * 0.36f
+        val laneOffset = lane * radiusPx * 0.35f
         val laneCenterX = center.x + perpX * laneOffset
         val laneCenterY = center.y + perpY * laneOffset
 
         for (seg in 0 until 2) {
             val progress = (cz.flowPhase + seg * 0.5f + (lane + 1) * 0.16f) % 1f
-            val alpha = sin(progress * PI.toFloat()).coerceIn(0f, 1f) * 0.52f
+            val alpha = sin(progress * PI.toFloat()).coerceIn(0f, 1f) * 0.56f
             val along = (progress - 0.5f) * radiusPx * 1.25f
-            val segLen = radiusPx * 0.32f
+            val segLen = radiusPx * 0.34f
             val start = Offset(
                 laneCenterX + cz.dirX * (along - segLen * 0.5f),
                 laneCenterY + cz.dirY * (along - segLen * 0.5f)
@@ -279,27 +493,30 @@ private fun DrawScope.drawCurrentZone(
                 laneCenterY + cz.dirY * (along + segLen * 0.5f)
             )
             drawLine(
-                color = palette.currentTint.copy(alpha = alpha),
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Transparent, palette.currentTint.copy(alpha = alpha)),
+                    start = start,
+                    end = end
+                ),
                 start = start,
                 end = end,
-                strokeWidth = 2.6f,
+                strokeWidth = 3.0f,
                 cap = StrokeCap.Round
             )
-            // Small soft directional tip
-            val tipBack = radiusPx * 0.08f
-            val wing = radiusPx * 0.06f
+            val tipBack = radiusPx * 0.075f
+            val wing = radiusPx * 0.055f
             drawLine(
                 color = palette.currentTint.copy(alpha = alpha * 0.9f),
                 start = end,
                 end = Offset(end.x - cz.dirX * tipBack + perpX * wing, end.y - cz.dirY * tipBack + perpY * wing),
-                strokeWidth = 2.2f,
+                strokeWidth = 2.0f,
                 cap = StrokeCap.Round
             )
             drawLine(
                 color = palette.currentTint.copy(alpha = alpha * 0.9f),
                 start = end,
                 end = Offset(end.x - cz.dirX * tipBack - perpX * wing, end.y - cz.dirY * tipBack - perpY * wing),
-                strokeWidth = 2.2f,
+                strokeWidth = 2.0f,
                 cap = StrokeCap.Round
             )
         }
@@ -309,45 +526,45 @@ private fun DrawScope.drawCurrentZone(
 private fun DrawScope.drawGlowPlant(
     gp: GlowPlantEntity,
     palette: PondVisualPalette,
+    time: Float,
     scale: Float,
     toScreen: (Float, Float) -> Offset
 ) {
     val center = toScreen(gp.x, gp.y)
     val radiusPx = gp.radius * scale
-    val intensity = gp.glowIntensity.coerceIn(0.15f, 1f)
+    val intensity = gp.glowIntensity.coerceIn(0.16f, 1f)
 
-    // Soft underwater bioluminescent bloom halo
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                palette.glowPlantCore.copy(alpha = 0.42f * intensity),
-                palette.glowPlantCore.copy(alpha = 0.10f * intensity),
+                palette.glowPlantCore.copy(alpha = 0.45f * intensity),
+                palette.glowPlantCore.copy(alpha = 0.12f * intensity),
                 Color.Transparent
             ),
             center = center,
-            radius = radiusPx * (2.2f + intensity * 1.4f)
+            radius = radiusPx * (2.3f + intensity * 1.5f)
         ),
-        radius = radiusPx * (2.2f + intensity * 1.4f),
+        radius = radiusPx * (2.3f + intensity * 1.5f),
         center = center
     )
 
-    // Delicate 5-frond submerged star-reed
-    for (i in 0 until 5) {
-        val angle = i * (2f * PI.toFloat() / 5f) + 0.3f
+    for (i in 0 until 6) {
+        val sway = sin(time * 1.2f + i * 1.1f) * 0.08f
+        val angle = i * (2f * PI.toFloat() / 6f) + 0.25f + sway
         val tip = Offset(
-            center.x + cos(angle) * radiusPx * 0.9f,
-            center.y + sin(angle) * radiusPx * 0.9f
+            center.x + cos(angle) * radiusPx * 0.95f,
+            center.y + sin(angle) * radiusPx * 0.95f
         )
         drawLine(
-            color = palette.glowPlantCore.copy(alpha = 0.35f + intensity * 0.45f),
+            color = palette.glowPlantCore.copy(alpha = 0.30f + intensity * 0.48f),
             start = center,
             end = tip,
-            strokeWidth = 3.2f,
+            strokeWidth = 2.6f,
             cap = StrokeCap.Round
         )
         drawCircle(
-            color = palette.glowPlantCore.copy(alpha = 0.45f + intensity * 0.55f),
-            radius = radiusPx * 0.16f,
+            color = Color.White.copy(alpha = 0.35f + intensity * 0.62f),
+            radius = radiusPx * (0.12f + intensity * 0.08f),
             center = tip
         )
     }
@@ -363,135 +580,191 @@ private fun DrawScope.drawLilyPad(
     val r = pad.radius * scale
     val startDeg = Math.toDegrees(pad.notchAngle.toDouble()).toFloat()
 
-    // Soft underwater shadow
+    // Soft deep water shadow
     drawCircle(
-        color = Color(0x3602080E),
-        radius = r * 1.04f,
-        center = Offset(center.x + r * 0.10f, center.y + r * 0.14f)
+        color = Color(0x4202080E),
+        radius = r * 1.07f,
+        center = Offset(center.x + r * 0.10f, center.y + r * 0.15f)
     )
 
-    // Notched lily pad disc
+    // Subtle dark-rimmed chlorophyll gradient pad
     drawArc(
         brush = Brush.radialGradient(
-            colors = listOf(palette.lilyPadVein.copy(alpha = 0.88f), palette.lilyPadBase),
-            center = Offset(center.x - r * 0.2f, center.y - r * 0.2f),
-            radius = r * 1.3f
+            colors = listOf(
+                palette.lilyPadVein.copy(alpha = 0.92f),
+                palette.lilyPadBase,
+                Color(0xFF143531)
+            ),
+            center = Offset(center.x - r * 0.18f, center.y - r * 0.18f),
+            radius = r * 1.18f
         ),
-        startAngle = startDeg + 16f,
-        sweepAngle = 328f,
+        startAngle = startDeg + 15f,
+        sweepAngle = 330f,
         useCenter = true,
         topLeft = Offset(center.x - r, center.y - r),
         size = Size(r * 2f, r * 2f)
     )
 
-    // Subtle veins
-    for (i in 1..6) {
-        val a = Math.toRadians((startDeg + 35f + i * 48f).toDouble())
+    // Delicate curved veins radiating from the notch stem
+    for (i in 1..7) {
+        val a = Math.toRadians((startDeg + 32f + i * 42f).toDouble())
+        val end = Offset(
+            center.x + cos(a).toFloat() * r * 0.84f,
+            center.y + sin(a).toFloat() * r * 0.84f
+        )
         drawLine(
-            color = palette.lilyPadVein.copy(alpha = 0.32f),
+            color = palette.lilyPadVein.copy(alpha = 0.36f),
             start = center,
-            end = Offset(center.x + cos(a).toFloat() * r * 0.80f, center.y + sin(a).toFloat() * r * 0.80f),
-            strokeWidth = 1.6f
+            end = end,
+            strokeWidth = 1.5f,
+            cap = StrokeCap.Round
         )
     }
 
-    // Subtle luminous rim if this lily pad is a gentle moving obstacle
+    // Tiny glistening dewdrop resting near the pad shoulder
+    val dewAngle = Math.toRadians((startDeg + 145f).toDouble())
+    val dewPos = Offset(
+        center.x + cos(dewAngle).toFloat() * r * 0.48f,
+        center.y + sin(dewAngle).toFloat() * r * 0.48f
+    )
+    drawCircle(
+        color = Color(0x55C9F7F5),
+        radius = r * 0.09f,
+        center = dewPos
+    )
+    drawCircle(
+        color = Color(0xAAFFFFFF),
+        radius = r * 0.035f,
+        center = Offset(dewPos.x - r * 0.025f, dewPos.y - r * 0.025f)
+    )
+
     if (pad.isObstacle) {
         drawArc(
-            color = palette.rippleColor.copy(alpha = 0.28f),
-            startAngle = startDeg + 16f,
-            sweepAngle = 328f,
+            color = palette.rippleColor.copy(alpha = 0.32f),
+            startAngle = startDeg + 15f,
+            sweepAngle = 330f,
             useCenter = false,
             topLeft = Offset(center.x - r, center.y - r),
             size = Size(r * 2f, r * 2f),
-            style = Stroke(width = 2.2f)
+            style = Stroke(width = 2.0f)
         )
     }
 }
 
-private fun DrawScope.drawStone(
+private fun DrawScope.drawOrganicStone(
     stone: StoneEntity,
     palette: PondVisualPalette,
     scale: Float,
+    path: Path,
     toScreen: (Float, Float) -> Offset
 ) {
     val center = toScreen(stone.x, stone.y)
     val r = stone.radius * scale
 
-    // Submerged water contact shadow & gentle waterline rim
-    drawCircle(
-        color = Color(0x5202080E),
-        radius = r * 1.12f,
-        center = Offset(center.x + r * 0.08f, center.y + r * 0.14f)
-    )
-    drawCircle(
-        color = palette.rippleColor.copy(alpha = 0.14f),
-        radius = r * 1.07f,
-        center = center,
-        style = Stroke(width = 2.2f)
-    )
+    // Helper to build a smooth organic rounded river-rock contour
+    fun buildRockPath(targetPath: Path, cx: Float, cy: Float, radius: Float, seed: Float) {
+        targetPath.reset()
+        val steps = 28
+        for (i in 0..steps) {
+            val theta = (i.toFloat() / steps) * (2f * PI.toFloat())
+            // Gentle 2nd and 3rd harmonic organic pebble contour (stays close to collision circle!)
+            val wobble = 1f + 0.075f * cos(2f * theta + seed) + 0.045f * sin(3f * theta - seed * 1.3f)
+            val rr = radius * wobble
+            val px = cx + cos(theta) * rr
+            val py = cy + sin(theta) * rr
+            if (i == 0) targetPath.moveTo(px, py) else targetPath.lineTo(px, py)
+        }
+        targetPath.close()
+    }
 
-    // Smooth organic river stone body
-    rotate(degrees = Math.toDegrees(stone.seedAngle.toDouble()).toFloat(), pivot = center) {
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(palette.stoneHighlight, palette.stoneMid, palette.stoneDark),
-                center = Offset(center.x - r * 0.28f, center.y - r * 0.28f),
-                radius = r * 1.35f
-            ),
-            topLeft = Offset(center.x - r, center.y - r * 0.94f),
-            size = Size(r * 2f, r * 1.88f)
+    // 1. Deep underwater drop shadow
+    buildRockPath(path, center.x + r * 0.11f, center.y + r * 0.16f, r * 1.04f, stone.seedAngle)
+    drawPath(path, color = Color(0x5A02080E))
+
+    // 2. Subtle refracted waterline meniscus halo around rock base
+    buildRockPath(path, center.x, center.y, r * 1.07f, stone.seedAngle)
+    drawPath(path, color = palette.rippleColor.copy(alpha = 0.16f), style = Stroke(width = 2.4f))
+
+    // 3. Sculpted river stone body with sunlit radial shading
+    buildRockPath(path, center.x, center.y, r, stone.seedAngle)
+    drawPath(
+        path = path,
+        brush = Brush.radialGradient(
+            colors = listOf(palette.stoneHighlight, palette.stoneMid, palette.stoneDark),
+            center = Offset(center.x - r * 0.30f, center.y - r * 0.30f),
+            radius = r * 1.38f
         )
+    )
 
-        // Subtle wet specular sheen on upper-left shoulder
+    // 4. Subtle velvet moss cushion nestled on one rock shoulder
+    val mossAngle = stone.seedAngle + 2.3f
+    val mossCenter = Offset(
+        center.x + cos(mossAngle) * r * 0.42f,
+        center.y + sin(mossAngle) * r * 0.42f
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(palette.lilyPadVein.copy(alpha = 0.42f), Color.Transparent),
+            center = mossCenter,
+            radius = r * 0.46f
+        ),
+        radius = r * 0.46f,
+        center = mossCenter
+    )
+
+    // 5. Soft wet mineral specular glint on top-left face
+    rotate(degrees = -28f, pivot = Offset(center.x - r * 0.28f, center.y - r * 0.32f)) {
         drawOval(
-            color = Color(0x28FFFFFF),
-            topLeft = Offset(center.x - r * 0.56f, center.y - r * 0.58f),
-            size = Size(r * 0.62f, r * 0.34f)
+            color = Color(0x32FFFFFF),
+            topLeft = Offset(center.x - r * 0.56f, center.y - r * 0.52f),
+            size = Size(r * 0.52f, r * 0.24f)
         )
     }
 }
 
-private fun DrawScope.drawFlower(
+private fun DrawScope.drawSculptedFlower(
     flower: FlowerEntity,
     style: FlowerStyle,
     highContrast: Boolean,
     time: Float,
     scale: Float,
+    petalPath: Path,
+    symbolPath: Path,
     toScreen: (Float, Float) -> Offset
 ) {
     val center = toScreen(flower.x, flower.y)
     val captureR = flower.captureRadius * scale
     val sp = seedPaletteFor(flower.color)
-    val bloom = flower.bloomProgress.coerceIn(0f, 1f)
-    val awaken = flower.moonAwakening.coerceIn(0.25f, 1f)
+    val rawBloom = flower.bloomProgress.coerceIn(0f, 1f)
+    // Smooth organic spring-like unfurl curve
+    val bloom = 1f - (1f - rawBloom).pow(3f)
+    val awaken = flower.moonAwakening.coerceIn(0.28f, 1f)
 
-    // Gentle inviting capture ring around waiting flowers
+    // Inviting capture ring or luminous bloom radiance
     if (!flower.isBloomed) {
-        val breathe = 1f + sin(time * 2.1f + flower.id) * 0.045f
+        val breathe = 1f + sin(time * 2.0f + flower.id) * 0.045f
         drawCircle(
-            color = sp.halo.copy(alpha = 0.18f * awaken),
+            color = sp.halo.copy(alpha = 0.22f * awaken),
             radius = captureR * breathe,
             center = center,
-            style = Stroke(width = 2.2f)
+            style = Stroke(width = 2.0f)
         )
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(sp.halo.copy(alpha = 0.22f * awaken), Color.Transparent),
+                colors = listOf(sp.halo.copy(alpha = 0.24f * awaken), Color.Transparent),
                 center = center,
-                radius = captureR * 1.1f
+                radius = captureR * 1.15f
             ),
-            radius = captureR * 1.1f,
+            radius = captureR * 1.15f,
             center = center
         )
     } else {
-        // Luminous bloom aura when flower has received its seed
-        val auraR = captureR * (1.25f + bloom * 0.55f + flower.pulseTimer * 0.45f)
+        val auraR = captureR * (1.35f + bloom * 0.65f + flower.pulseTimer * 0.50f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    sp.core.copy(alpha = 0.42f * bloom),
-                    sp.halo.copy(alpha = 0.22f * bloom),
+                    sp.core.copy(alpha = 0.45f * bloom),
+                    sp.halo.copy(alpha = 0.24f * bloom),
                     Color.Transparent
                 ),
                 center = center,
@@ -502,12 +775,11 @@ private fun DrawScope.drawFlower(
         )
     }
 
-    // Small supporting sepal pad underneath flower
-    val baseRadius = captureR * (0.48f + bloom * 0.26f)
+    // Soft underwater blossom shadow
     drawCircle(
-        color = Color(0x45143534),
-        radius = baseRadius * 1.08f,
-        center = Offset(center.x + 2f, center.y + 4f)
+        color = Color(0x4602080E),
+        radius = captureR * (0.48f + bloom * 0.30f),
+        center = Offset(center.x + 3f, center.y + 6f)
     )
 
     val petalCount = when (style) {
@@ -515,69 +787,133 @@ private fun DrawScope.drawFlower(
         FlowerStyle.STARLIGHT_LILY -> 6
         FlowerStyle.WATER_CAMELLIA -> 10
     }
-    val petalSpread = captureR * (0.36f + bloom * 0.44f)
-    val petalWidth = when (style) {
-        FlowerStyle.LOTUS -> petalSpread * 0.54f
-        FlowerStyle.STARLIGHT_LILY -> petalSpread * 0.36f
-        FlowerStyle.WATER_CAMELLIA -> petalSpread * 0.62f
+    val widthRatio = when (style) {
+        FlowerStyle.LOTUS -> 0.42f
+        FlowerStyle.STARLIGHT_LILY -> 0.28f
+        FlowerStyle.WATER_CAMELLIA -> 0.50f
     }
 
-    // Outer layer of petals
+    fun buildLotusPetal(length: Float, halfWidth: Float) {
+        petalPath.reset()
+        petalPath.moveTo(center.x, center.y)
+        petalPath.cubicTo(
+            center.x - halfWidth, center.y - length * 0.30f,
+            center.x - halfWidth * 0.82f, center.y - length * 0.78f,
+            center.x, center.y - length
+        )
+        petalPath.cubicTo(
+            center.x + halfWidth * 0.82f, center.y - length * 0.78f,
+            center.x + halfWidth, center.y - length * 0.30f,
+            center.x, center.y
+        )
+        petalPath.close()
+    }
+
+    val baseRotDeg = Math.toDegrees(flower.rotationOffset.toDouble()).toFloat() + bloom * 16f
+    val outerLen = captureR * (0.42f + bloom * 0.50f)
+    val outerHalfW = outerLen * widthRatio
+
+    // Tier 1: Guard / outer sweeping petals
+    buildLotusPetal(outerLen, outerHalfW)
     for (i in 0 until petalCount) {
-        val deg = (i * 360f / petalCount) + Math.toDegrees(flower.rotationOffset.toDouble()).toFloat() + bloom * 18f
+        val deg = baseRotDeg + i * (360f / petalCount)
         rotate(degrees = deg, pivot = center) {
-            drawOval(
+            drawPath(
+                path = petalPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        sp.petalInner.copy(alpha = (0.72f + bloom * 0.25f) * awaken),
-                        sp.petalOuter.copy(alpha = (0.58f + bloom * 0.35f) * awaken)
+                        sp.petalInner.copy(alpha = (0.76f + bloom * 0.22f) * awaken),
+                        sp.petalOuter.copy(alpha = (0.64f + bloom * 0.34f) * awaken)
                     ),
-                    startY = center.y - petalSpread,
+                    startY = center.y - outerLen,
                     endY = center.y
-                ),
-                topLeft = Offset(center.x - petalWidth * 0.5f, center.y - petalSpread),
-                size = Size(petalWidth, petalSpread * 0.96f)
+                )
+            )
+            // Delicate petal tip luminous rim
+            drawPath(
+                path = petalPath,
+                color = sp.core.copy(alpha = (0.24f + bloom * 0.24f) * awaken),
+                style = Stroke(width = 1.2f)
             )
         }
     }
 
-    // Inner unfurling petals
-    val innerSpread = petalSpread * (0.58f + bloom * 0.18f)
+    // Tier 2: Mid-layer staggered cupped petals
+    val midLen = outerLen * 0.78f
+    val midHalfW = midLen * (widthRatio * 0.96f)
+    buildLotusPetal(midLen, midHalfW)
     for (i in 0 until petalCount) {
-        val deg = (i * 360f / petalCount) + (180f / petalCount) + Math.toDegrees(flower.rotationOffset.toDouble()).toFloat()
+        val deg = baseRotDeg + (180f / petalCount) + i * (360f / petalCount)
         rotate(degrees = deg, pivot = center) {
-            drawOval(
-                color = sp.petalInner.copy(alpha = (0.55f + bloom * 0.42f) * awaken),
-                topLeft = Offset(center.x - petalWidth * 0.36f, center.y - innerSpread),
-                size = Size(petalWidth * 0.72f, innerSpread * 0.92f)
+            drawPath(
+                path = petalPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        sp.core.copy(alpha = (0.72f + bloom * 0.26f) * awaken),
+                        sp.petalInner.copy(alpha = (0.64f + bloom * 0.32f) * awaken),
+                        sp.petalOuter.copy(alpha = (0.55f + bloom * 0.35f) * awaken)
+                    ),
+                    startY = center.y - midLen,
+                    endY = center.y
+                )
             )
         }
     }
 
-    // Warm flower stamen center
+    // Tier 3: Inner crown petals unfurling around the golden heart
+    val innerLen = outerLen * (0.44f + bloom * 0.10f)
+    val innerHalfW = innerLen * (widthRatio * 0.85f)
+    buildLotusPetal(innerLen, innerHalfW)
+    for (i in 0 until (petalCount / 2).coerceAtLeast(4)) {
+        val deg = baseRotDeg + i * (360f / (petalCount / 2).coerceAtLeast(4)) + 12f
+        rotate(degrees = deg, pivot = center) {
+            drawPath(
+                path = petalPath,
+                color = sp.core.copy(alpha = (0.68f + bloom * 0.30f) * awaken)
+            )
+        }
+    }
+
+    // Beaded golden stamen ring when blooming
+    if (bloom > 0.15f) {
+        val ringR = captureR * (0.14f + bloom * 0.11f)
+        for (dot in 0 until 8) {
+            val a = dot * (2f * PI.toFloat() / 8f) + time * 0.12f
+            drawCircle(
+                color = Color(0xFFFFE59E).copy(alpha = bloom * 0.92f),
+                radius = captureR * 0.038f,
+                center = Offset(center.x + cos(a) * ringR, center.y + sin(a) * ringR)
+            )
+        }
+    }
+
+    // Warm pearlescent heart
     drawCircle(
-        color = sp.core.copy(alpha = (0.75f + bloom * 0.25f) * awaken),
-        radius = captureR * (0.16f + bloom * 0.08f),
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White.copy(alpha = 0.95f * awaken), sp.core.copy(alpha = 0.85f * awaken)),
+            center = center,
+            radius = captureR * (0.15f + bloom * 0.08f)
+        ),
+        radius = captureR * (0.15f + bloom * 0.08f),
         center = center
     )
 
-    // Moon Flower silver crescent indicator before awakening
     if (flower.isMoonFlower && !flower.isBloomed) {
         drawCircle(
-            color = Color(0xA8E0F0FF),
-            radius = captureR * 0.68f,
+            color = Color(0xB8E0F2FF),
+            radius = captureR * 0.72f,
             center = center,
             style = Stroke(width = 1.6f)
         )
     }
 
-    // High Contrast matching symbol inside flower center
     if (highContrast && !flower.isBloomed) {
         drawHighContrastSymbol(
             center = center,
             radius = captureR * 0.22f,
             symbolIndex = flower.color.symbolIndex,
-            color = Color(0xFF0A1D26)
+            color = Color(0xFF0A1D26),
+            path = symbolPath
         )
     }
 }
@@ -587,6 +923,7 @@ private fun DrawScope.drawSeed(
     highContrast: Boolean,
     reducedMotion: Boolean,
     scale: Float,
+    symbolPath: Path,
     toScreen: (Float, Float) -> Offset
 ) {
     val sp = seedPaletteFor(seed.color)
@@ -601,7 +938,7 @@ private fun DrawScope.drawSeed(
         1f
     }
 
-    // Silky fading motion trail
+    // Continuous tapered bioluminescent silk ribbon trail
     val count = seed.trailCapacity
     for (i in 0 until count - 1) {
         val idxA = (seed.trailHead - i + count) % count
@@ -610,10 +947,10 @@ private fun DrawScope.drawSeed(
         val b = toScreen(seed.trailX[idxB], seed.trailY[idxB])
         val t = 1f - (i.toFloat() / count)
         drawLine(
-            color = sp.halo.copy(alpha = t * t * 0.38f * captureFade),
+            color = sp.halo.copy(alpha = t * t * 0.44f * captureFade),
             start = a,
             end = b,
-            strokeWidth = (seed.radius * scale * 0.9f * t).coerceAtLeast(1.5f),
+            strokeWidth = (seed.radius * scale * 0.92f * t).coerceAtLeast(1.5f),
             cap = StrokeCap.Round
         )
     }
@@ -621,14 +958,14 @@ private fun DrawScope.drawSeed(
     val rawPos = toScreen(seed.x, seed.y)
     val pos = Offset(rawPos.x, rawPos.y + bobOffset)
     val r = seed.radius * scale * (0.85f + 0.15f * captureFade)
-    val glowRadius = r * (2.6f + seed.pulseGlow * 1.1f)
+    val glowRadius = r * (2.9f + seed.pulseGlow * 1.25f)
 
-    // Soft bioluminescent aura
+    // Soft layered bioluminescent aura
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                sp.halo.copy(alpha = (0.58f + seed.pulseGlow * 0.28f) * captureFade),
-                sp.halo.copy(alpha = 0.14f * captureFade),
+                sp.halo.copy(alpha = (0.64f + seed.pulseGlow * 0.28f) * captureFade),
+                sp.halo.copy(alpha = 0.16f * captureFade),
                 Color.Transparent
             ),
             center = pos,
@@ -638,32 +975,35 @@ private fun DrawScope.drawSeed(
         center = pos
     )
 
-    // Outer seed shell
+    // Translucent outer pearl shell
     drawCircle(
-        color = sp.petalInner.copy(alpha = 0.88f * captureFade),
-        radius = r * 0.72f,
+        brush = Brush.radialGradient(
+            colors = listOf(sp.core.copy(alpha = 0.96f * captureFade), sp.petalInner.copy(alpha = 0.88f * captureFade)),
+            center = Offset(pos.x - r * 0.16f, pos.y - r * 0.16f),
+            radius = r * 0.86f
+        ),
+        radius = r * 0.74f,
         center = pos
     )
 
-    // Luminous inner light core
+    // Bright specular pearl glint
     drawCircle(
-        color = sp.core.copy(alpha = 0.98f * captureFade),
-        radius = r * 0.45f,
-        center = pos
+        color = Color.White.copy(alpha = 0.92f * captureFade),
+        radius = r * 0.30f,
+        center = Offset(pos.x - r * 0.15f, pos.y - r * 0.15f)
     )
 
-    // Subtle weight ring indicator if seed is extra-light or heavier
     if (seed.mass < 0.9f) {
         drawCircle(
-            color = Color.White.copy(alpha = 0.40f * captureFade),
-            radius = r * 1.05f,
+            color = Color.White.copy(alpha = 0.45f * captureFade),
+            radius = r * 1.08f,
             center = pos,
             style = Stroke(width = 1.4f)
         )
     } else if (seed.mass > 1.15f) {
         drawCircle(
-            color = sp.petalOuter.copy(alpha = 0.65f * captureFade),
-            radius = r * 0.92f,
+            color = sp.petalOuter.copy(alpha = 0.72f * captureFade),
+            radius = r * 0.94f,
             center = pos,
             style = Stroke(width = 2.8f)
         )
@@ -674,7 +1014,8 @@ private fun DrawScope.drawSeed(
             center = pos,
             radius = r * 0.42f,
             symbolIndex = seed.color.symbolIndex,
-            color = Color(0xFF0A1D26)
+            color = Color(0xFF0A1D26),
+            path = symbolPath
         )
     }
 }
@@ -683,51 +1024,36 @@ private fun DrawScope.drawHighContrastSymbol(
     center: Offset,
     radius: Float,
     symbolIndex: Int,
-    color: Color
+    color: Color,
+    path: Path
 ) {
     when (symbolIndex % 4) {
-        0 -> { // Crisp ring
-            drawCircle(color = color, radius = radius * 0.75f, center = center, style = Stroke(width = 2.4f))
-        }
-        1 -> { // Diamond
-            val path = Path().apply {
-                moveTo(center.x, center.y - radius)
-                lineTo(center.x + radius, center.y)
-                lineTo(center.x, center.y + radius)
-                lineTo(center.x - radius, center.y)
-                close()
-            }
+        0 -> drawCircle(color = color, radius = radius * 0.75f, center = center, style = Stroke(width = 2.4f))
+        1 -> {
+            path.reset()
+            path.moveTo(center.x, center.y - radius)
+            path.lineTo(center.x + radius, center.y)
+            path.lineTo(center.x, center.y + radius)
+            path.lineTo(center.x - radius, center.y)
+            path.close()
             drawPath(path, color = color, style = Stroke(width = 2.4f))
         }
-        2 -> { // Triangle
-            val path = Path().apply {
-                moveTo(center.x, center.y - radius)
-                lineTo(center.x + radius * 0.92f, center.y + radius * 0.78f)
-                lineTo(center.x - radius * 0.92f, center.y + radius * 0.78f)
-                close()
-            }
+        2 -> {
+            path.reset()
+            path.moveTo(center.x, center.y - radius)
+            path.lineTo(center.x + radius * 0.92f, center.y + radius * 0.78f)
+            path.lineTo(center.x - radius * 0.92f, center.y + radius * 0.78f)
+            path.close()
             drawPath(path, color = color, style = Stroke(width = 2.4f))
         }
-        else -> { // Plus / star cross
-            drawLine(
-                color = color,
-                start = Offset(center.x - radius, center.y),
-                end = Offset(center.x + radius, center.y),
-                strokeWidth = 2.4f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = color,
-                start = Offset(center.x, center.y - radius),
-                end = Offset(center.x, center.y + radius),
-                strokeWidth = 2.4f,
-                cap = StrokeCap.Round
-            )
+        else -> {
+            drawLine(color, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), 2.4f, StrokeCap.Round)
+            drawLine(color, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), 2.4f, StrokeCap.Round)
         }
     }
 }
 
-private fun DrawScope.drawRipple(
+private fun DrawScope.drawCapillaryRipple(
     ripple: RippleEntity,
     palette: PondVisualPalette,
     scale: Float,
@@ -738,58 +1064,86 @@ private fun DrawScope.drawRipple(
     val alpha = ripple.alpha
     if (alpha <= 0.005f || r <= 1f) return
 
-    // Primary expanding crest
+    val ringColor = ripple.tintColor?.let { seedPaletteFor(it).halo } ?: palette.rippleColor
+
+    // Optical refraction trough (dark shadow just inside the leading crest for realistic liquid depth)
+    if (r > 10f) {
+        drawCircle(
+            color = Color(0xFF030B12).copy(alpha = alpha * 0.24f),
+            radius = r - 3.2f,
+            center = center,
+            style = Stroke(width = 3.2f)
+        )
+    }
+
+    // Primary luminous water crest
     drawCircle(
-        color = palette.rippleColor.copy(alpha = alpha * 0.58f),
+        color = ringColor.copy(alpha = alpha * 0.62f),
         radius = r,
         center = center,
-        style = Stroke(width = 3.2f * (0.4f + alpha * 0.6f))
+        style = Stroke(width = 3.0f * (0.45f + alpha * 0.55f))
     )
 
-    // Delicate inner trailing echo ring
+    // Secondary capillary wave echo ring
     if (r > 18f) {
         drawCircle(
-            color = palette.rippleColor.copy(alpha = alpha * 0.28f),
-            radius = r * 0.76f,
+            color = ringColor.copy(alpha = alpha * 0.30f),
+            radius = r * 0.78f,
             center = center,
             style = Stroke(width = 1.8f)
         )
     }
 
-    // Soft bright specular arc along upper-left edge
+    // Delicate third trailing micro-ripple
+    if (r > 36f) {
+        drawCircle(
+            color = ringColor.copy(alpha = alpha * 0.14f),
+            radius = r * 0.58f,
+            center = center,
+            style = Stroke(width = 1.2f)
+        )
+    }
+
+    // Sunlit/moonlit specular glint arc on upper-left crest
     drawArc(
-        color = Color.White.copy(alpha = alpha * 0.36f),
-        startAngle = 205f,
-        sweepAngle = 70f,
+        color = Color.White.copy(alpha = alpha * 0.42f),
+        startAngle = 200f,
+        sweepAngle = 76f,
         useCenter = false,
         topLeft = Offset(center.x - r, center.y - r),
         size = Size(r * 2f, r * 2f),
-        style = Stroke(width = 2.6f, cap = StrokeCap.Round)
+        style = Stroke(width = 2.4f, cap = StrokeCap.Round)
     )
 }
 
-private fun DrawScope.drawFloatingLeaf(
+private fun DrawScope.drawSculptedLeaf(
     center: Offset,
     sizePx: Float,
     angleRad: Float,
-    tint: Color
+    tint: Color,
+    path: Path
 ) {
     rotate(degrees = Math.toDegrees(angleRad.toDouble()).toFloat(), pivot = center) {
+        // Pointed curved willow-leaf silhouette
+        path.reset()
+        path.moveTo(center.x - sizePx, center.y)
+        path.quadraticTo(center.x - sizePx * 0.1f, center.y - sizePx * 0.58f, center.x + sizePx, center.y - sizePx * 0.08f)
+        path.quadraticTo(center.x - sizePx * 0.05f, center.y + sizePx * 0.56f, center.x - sizePx, center.y)
+        path.close()
+
+        // Underwater leaf shadow
         drawOval(
-            color = Color(0x2802080E),
-            topLeft = Offset(center.x - sizePx + 2f, center.y - sizePx * 0.42f + 4f),
-            size = Size(sizePx * 2f, sizePx * 0.84f)
+            color = Color(0x2A02080E),
+            topLeft = Offset(center.x - sizePx + 3f, center.y - sizePx * 0.34f + 5f),
+            size = Size(sizePx * 1.9f, sizePx * 0.68f)
         )
-        drawOval(
-            color = tint.copy(alpha = 0.68f),
-            topLeft = Offset(center.x - sizePx, center.y - sizePx * 0.42f),
-            size = Size(sizePx * 2f, sizePx * 0.84f)
-        )
+
+        drawPath(path, color = tint.copy(alpha = 0.76f))
         drawLine(
-            color = Color.White.copy(alpha = 0.22f),
-            start = Offset(center.x - sizePx * 0.8f, center.y),
-            end = Offset(center.x + sizePx * 0.8f, center.y),
-            strokeWidth = 1.1f
+            color = Color.White.copy(alpha = 0.28f),
+            start = Offset(center.x - sizePx * 0.85f, center.y),
+            end = Offset(center.x + sizePx * 0.82f, center.y - sizePx * 0.06f),
+            strokeWidth = 1.2f
         )
     }
 }
@@ -801,55 +1155,48 @@ private fun DrawScope.drawAmbientMotes(
     time: Float,
     reducedMotion: Boolean,
     scale: Float,
+    path: Path,
     toScreen: (Float, Float) -> Offset
 ) {
     val count = if (reducedMotion) simulation.motes.size / 2 else simulation.motes.size
     for (i in 0 until count) {
         val m = simulation.motes[i]
         val pos = toScreen(m.x, m.y)
-        val twinkle = 0.30f + 0.55f * (0.5f + 0.5f * sin(time * 1.4f + m.phase))
+        val twinkle = 0.28f + 0.62f * (0.5f + 0.5f * sin(time * 1.4f + m.phase))
         val r = m.size * scale
 
         when (particleStyle) {
             ParticleStyle.FIREFLIES -> {
                 drawCircle(
-                    color = palette.moteColor.copy(alpha = twinkle * 0.25f),
-                    radius = r * 3.0f,
+                    brush = Brush.radialGradient(
+                        colors = listOf(palette.moteColor.copy(alpha = twinkle * 0.36f), Color.Transparent),
+                        center = pos,
+                        radius = r * 3.8f
+                    ),
+                    radius = r * 3.8f,
                     center = pos
                 )
                 drawCircle(
-                    color = palette.moteColor.copy(alpha = twinkle * 0.85f),
+                    color = palette.moteColor.copy(alpha = twinkle * 0.90f),
                     radius = r,
                     center = pos
                 )
             }
             ParticleStyle.BLOSSOM_PETALS -> {
-                rotate(degrees = Math.toDegrees((m.phase * 0.6f).toDouble()).toFloat(), pivot = pos) {
-                    drawOval(
-                        color = Color(0xFFF6C2D4).copy(alpha = twinkle * 0.65f),
-                        topLeft = Offset(pos.x - r * 1.5f, pos.y - r * 0.85f),
-                        size = Size(r * 3.0f, r * 1.7f)
-                    )
-                }
+                drawSculptedLeaf(pos, r * 2.2f, m.phase * 0.5f, Color(0xFFF6C2D4), path)
             }
             ParticleStyle.STARLIGHT_MOTES -> {
                 drawCircle(
-                    color = Color(0xFFDDF5FF).copy(alpha = twinkle * 0.30f),
-                    radius = r * 2.4f,
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFDDF5FF).copy(alpha = twinkle * 0.35f), Color.Transparent),
+                        center = pos,
+                        radius = r * 2.8f
+                    ),
+                    radius = r * 2.8f,
                     center = pos
                 )
-                drawLine(
-                    color = Color.White.copy(alpha = twinkle * 0.8f),
-                    start = Offset(pos.x - r * 1.8f, pos.y),
-                    end = Offset(pos.x + r * 1.8f, pos.y),
-                    strokeWidth = 1.4f
-                )
-                drawLine(
-                    color = Color.White.copy(alpha = twinkle * 0.8f),
-                    start = Offset(pos.x, pos.y - r * 1.8f),
-                    end = Offset(pos.x, pos.y + r * 1.8f),
-                    strokeWidth = 1.4f
-                )
+                drawLine(Color.White.copy(alpha = twinkle * 0.85f), Offset(pos.x - r * 2.0f, pos.y), Offset(pos.x + r * 2.0f, pos.y), 1.4f)
+                drawLine(Color.White.copy(alpha = twinkle * 0.85f), Offset(pos.x, pos.y - r * 2.0f), Offset(pos.x, pos.y + r * 2.0f), 1.4f)
             }
         }
     }
@@ -864,21 +1211,24 @@ private fun DrawScope.drawHintIndicator(
 ) {
     val tapPos = toScreen(hint.ripplePoint.x, hint.ripplePoint.y)
     val seedPos = toScreen(hint.seedPoint.x, hint.seedPoint.y)
-    val pulse = (time * 0.9f) % 1f
-    val ringR = (0.025f + pulse * 0.065f) * scale
-    val alpha = (1f - pulse) * 0.72f
+    val pulse = (time * 0.85f) % 1f
+    val ringR = (0.025f + pulse * 0.068f) * scale
+    val alpha = (1f - pulse) * 0.78f
 
-    // Subtle directional line from suggested tap point toward the seed
     val angle = atan2(seedPos.y - tapPos.y, seedPos.x - tapPos.x)
     val arrowEnd = Offset(
         tapPos.x + cos(angle) * 0.075f * scale,
         tapPos.y + sin(angle) * 0.075f * scale
     )
     drawLine(
-        color = Color(0x88FFF0C2),
+        brush = Brush.linearGradient(
+            colors = listOf(Color(0xAAFFF0C2), Color.Transparent),
+            start = tapPos,
+            end = arrowEnd
+        ),
         start = tapPos,
         end = arrowEnd,
-        strokeWidth = 2.4f,
+        strokeWidth = 2.6f,
         cap = StrokeCap.Round
     )
 
@@ -889,7 +1239,7 @@ private fun DrawScope.drawHintIndicator(
         style = Stroke(width = 2.8f)
     )
     drawCircle(
-        color = palette.rippleColor.copy(alpha = 0.78f),
+        color = palette.rippleColor.copy(alpha = 0.82f),
         radius = 0.014f * scale,
         center = tapPos
     )

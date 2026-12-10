@@ -2,6 +2,9 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -51,10 +54,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +91,7 @@ fun GameScreen(
     simulation: PondSimulation,
     frameTick: Long,
     onPondTap: (Float, Float) -> Unit,
+    onPondSkim: (Float, Float) -> Unit,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onReset: () -> Unit,
@@ -98,6 +110,8 @@ fun GameScreen(
         }
     }
 
+    val allowSkim = uiState.mode == GameMode.FREE_POND && uiState.freePondTool == FreePondTool.RIPPLE
+
     Box(modifier = Modifier.fillMaxSize()) {
         // 1. Full-bleed interactive pond
         PondCanvas(
@@ -109,6 +123,7 @@ fun GameScreen(
             reducedMotion = uiState.settings.reducedMotion,
             highContrast = uiState.settings.highContrast,
             onPondTap = onPondTap,
+            onPondSkim = if (allowSkim) onPondSkim else null,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -641,20 +656,49 @@ private fun CompletionOverlay(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
-                // Blooming petals reward row (1..3)
+                // Staggered spring-animated blooming petals reward row (1..3)
+                var revealedPetals by remember(result) { mutableIntStateOf(0) }
+                LaunchedEffect(result) {
+                    revealedPetals = 0
+                    for (step in 1..result.petalsEarned) {
+                        delay(170L)
+                        revealedPetals = step
+                    }
+                }
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (i in 1..3) {
                         val earned = i <= result.petalsEarned
+                        val revealed = i <= revealedPetals
+                        val petalScale by animateFloatAsState(
+                            targetValue = if (revealed) 1.0f else if (earned) 0.55f else 0.90f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessLow
+                            ),
+                            label = "petal_bloom_$i"
+                        )
+                        val petalColor = if (i == 2) SoftLotusPink else WarmGoldAccent
                         Box(
                             modifier = Modifier
-                                .size(50.dp)
+                                .size(54.dp)
+                                .graphicsLayer {
+                                    scaleX = petalScale
+                                    scaleY = petalScale
+                                }
                                 .background(
-                                    color = if (earned) WarmGoldAccent.copy(alpha = 0.22f) else Color(0x18FFFFFF),
+                                    brush = Brush.radialGradient(
+                                        colors = if (revealed) {
+                                            listOf(petalColor.copy(alpha = 0.34f), petalColor.copy(alpha = 0.08f))
+                                        } else {
+                                            listOf(Color(0x18FFFFFF), Color(0x0AFFFFFF))
+                                        }
+                                    ),
                                     shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
@@ -662,12 +706,8 @@ private fun CompletionOverlay(
                             Icon(
                                 imageVector = Icons.Rounded.LocalFlorist,
                                 contentDescription = if (earned) "Earned petal $i" else "Optional petal $i",
-                                tint = if (earned) {
-                                    if (i == 2) SoftLotusPink else WarmGoldAccent
-                                } else {
-                                    Color(0x40FFFFFF)
-                                },
-                                modifier = Modifier.size(28.dp)
+                                tint = if (revealed) petalColor else Color(0x38FFFFFF),
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                     }

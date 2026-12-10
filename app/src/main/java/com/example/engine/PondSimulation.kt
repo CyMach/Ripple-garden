@@ -12,6 +12,7 @@ import com.example.model.SimulationEvent
 import com.example.model.StoneConfig
 import com.example.model.Vec2
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
@@ -20,8 +21,8 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Lightweight, deterministic, delta-time-aware 2D pond simulation with pooled ripples and particles.
- * Zero per-frame heap allocations in the hot update loop.
+ * Lightweight, deterministic, delta-time-aware 2D pond simulation with pooled ripples,
+ * articulated underwater koi, sunken riverbed pebbles, and blossom shockwaves.
  */
 class PondSimulation {
 
@@ -33,10 +34,12 @@ class PondSimulation {
     val glowPlants = mutableListOf<GlowPlantEntity>()
     val leaves = mutableListOf<FloatingLeafEntity>()
     val motes = mutableListOf<AmbientMoteEntity>()
+    val koiList = mutableListOf<KoiEntity>()
+    val bedPebbles = mutableListOf<BedPebbleEntity>()
 
     // Object pools
-    val ripplePool = Array(24) { RippleEntity() }
-    val burstPool = Array(72) { BurstParticleEntity() }
+    val ripplePool = Array(32) { RippleEntity() }
+    val burstPool = Array(84) { BurstParticleEntity() }
 
     private val undoStack = ArrayDeque<PondSnapshot>()
     private val pendingEvents = mutableListOf<SimulationEvent>()
@@ -71,8 +74,49 @@ class PondSimulation {
     private fun initAmbientLife() {
         leaves.clear()
         motes.clear()
+        koiList.clear()
+        bedPebbles.clear()
+
         val rng = Random(42)
-        for (i in 0 until 7) {
+
+        // Subtle deeply submerged riverbed stones for aquatic depth
+        for (i in 0 until 14) {
+            bedPebbles.add(
+                BedPebbleEntity(
+                    x = rng.nextFloat() * POND_WIDTH,
+                    y = rng.nextFloat() * POND_HEIGHT,
+                    radiusX = 0.04f + rng.nextFloat() * 0.065f,
+                    radiusY = 0.03f + rng.nextFloat() * 0.048f,
+                    angle = rng.nextFloat() * (2f * PI.toFloat()),
+                    shadeIndex = i % 3
+                )
+            )
+        }
+
+        // Three graceful underwater koi fish gliding lazily beneath the pond surface
+        val koiStarts = listOf(
+            Triple(0.24f, 0.52f, 0.35f),
+            Triple(0.76f, 1.02f, 3.45f),
+            Triple(0.48f, 1.32f, -1.25f)
+        )
+        koiStarts.forEachIndexed { idx, (kx, ky, heading) ->
+            val baseSpd = 0.042f + idx * 0.008f
+            val koi = KoiEntity(
+                x = kx,
+                y = ky,
+                heading = heading,
+                speed = baseSpd,
+                baseSpeed = baseSpd,
+                size = 0.088f + (idx % 2) * 0.018f,
+                variant = idx,
+                swimPhase = idx * 2.1f,
+                turnTimer = 2.5f + idx * 1.4f
+            )
+            koi.initSpine()
+            koiList.add(koi)
+        }
+
+        for (i in 0 until 8) {
             leaves.add(
                 FloatingLeafEntity(
                     x = rng.nextFloat() * POND_WIDTH,
@@ -80,13 +124,13 @@ class PondSimulation {
                     vx = (rng.nextFloat() - 0.5f) * 0.012f,
                     vy = (rng.nextFloat() - 0.5f) * 0.012f,
                     angle = rng.nextFloat() * (2f * PI.toFloat()),
-                    angularVelocity = (rng.nextFloat() - 0.5f) * 0.25f,
-                    size = 0.022f + rng.nextFloat() * 0.016f,
+                    angularVelocity = (rng.nextFloat() - 0.5f) * 0.22f,
+                    size = 0.024f + rng.nextFloat() * 0.016f,
                     tintIndex = i % 3
                 )
             )
         }
-        for (i in 0 until 18) {
+        for (i in 0 until 20) {
             motes.add(
                 AmbientMoteEntity(
                     x = rng.nextFloat() * POND_WIDTH,
@@ -94,7 +138,7 @@ class PondSimulation {
                     vx = (rng.nextFloat() - 0.5f) * 0.018f,
                     vy = (rng.nextFloat() - 0.5f) * 0.018f,
                     phase = rng.nextFloat() * (2f * PI.toFloat()),
-                    size = 0.005f + rng.nextFloat() * 0.006f,
+                    size = 0.0045f + rng.nextFloat() * 0.0055f,
                     speedFactor = 0.6f + rng.nextFloat() * 0.8f
                 )
             )
@@ -204,9 +248,9 @@ class PondSimulation {
                 CurrentZoneConfig(0.50f, 0.46f, 0.16f, 0.9f, -0.2f, 0.14f)
             ),
             lilyPads = listOf(
-                LilyPadConfig(0.18f, 0.34f, 0.062f, 1.1f),
-                LilyPadConfig(0.84f, 0.66f, 0.056f, 3.8f),
-                LilyPadConfig(0.22f, 1.28f, 0.064f, 5.2f)
+                LilyPadConfig(0.18f, 0.34f, 0.064f, 1.1f),
+                LilyPadConfig(0.84f, 0.66f, 0.058f, 3.8f),
+                LilyPadConfig(0.22f, 1.28f, 0.066f, 5.2f)
             ),
             glowPlants = listOf(
                 GlowPlantConfig(0.36f, 0.40f),
@@ -230,13 +274,13 @@ class PondSimulation {
                 SeedConfig(3, 0.34f, 1.22f, SeedColor.PALE_CYAN, -99)
             ),
             flowers = listOf(
-                FlowerConfig(1, 0.82f, 0.28f, SeedColor.SOFT_PINK).copy(),
-                FlowerConfig(2, 0.18f, 1.32f, SeedColor.WARM_GOLD).copy()
+                FlowerConfig(1, 0.82f, 0.28f, SeedColor.SOFT_PINK),
+                FlowerConfig(2, 0.18f, 1.32f, SeedColor.WARM_GOLD)
             ),
             lilyPads = listOf(
-                LilyPadConfig(0.82f, 0.28f, 0.072f, 2.2f),
-                LilyPadConfig(0.18f, 1.32f, 0.075f, 0.8f),
-                LilyPadConfig(0.86f, 1.14f, 0.058f, 4.1f)
+                LilyPadConfig(0.82f, 0.28f, 0.074f, 2.2f),
+                LilyPadConfig(0.18f, 1.32f, 0.078f, 0.8f),
+                LilyPadConfig(0.86f, 1.14f, 0.060f, 4.1f)
             ),
             glowPlants = listOf(
                 GlowPlantConfig(0.22f, 0.56f),
@@ -281,8 +325,37 @@ class PondSimulation {
         }
 
         val slot = findAvailableRippleSlot()
-        slot.spawn(x, y)
+        slot.spawn(x = x, y = y)
         pendingEvents.add(SimulationEvent.RippleCreated(x, y))
+    }
+
+    /**
+     * Gentle finger-drag water wake for Free Pond and Home backdrop.
+     * Creates delicate smaller ripples that gently stir seeds, leaves, and koi without heavy impulse.
+     */
+    fun spawnSkimRipple(x: Float, y: Float) {
+        val slot = findAvailableRippleSlot()
+        slot.spawn(
+            x = x,
+            y = y,
+            strength = 0.26f,
+            maxRadius = 0.34f,
+            lifetime = 0.95f,
+            affectsSeeds = true
+        )
+    }
+
+    private fun spawnBloomWave(x: Float, y: Float, color: SeedColor) {
+        val slot = findAvailableRippleSlot()
+        slot.spawn(
+            x = x,
+            y = y,
+            strength = 0.35f,
+            maxRadius = 0.52f,
+            lifetime = 1.45f,
+            affectsSeeds = false, // Pure visual & ambient wave so it never disrupts other puzzle seeds
+            tintColor = color
+        )
     }
 
     private fun findAvailableRippleSlot(): RippleEntity {
@@ -425,10 +498,6 @@ class PondSimulation {
         return true
     }
 
-    /**
-     * Computes a gentle, helpful ripple suggestion behind an uncollected seed toward its matching flower,
-     * subtly nudging around any stone directly blocking the line of sight.
-     */
     fun computeHint(): HintTarget? {
         val targetSeed = seeds.firstOrNull { it.captureState == CaptureState.FREE } ?: return null
         val targetFlower = flowers.firstOrNull {
@@ -441,7 +510,6 @@ class PondSimulation {
         dirX /= dist
         dirY /= dist
 
-        // Check if a stone lies directly along the first segment from seed to flower
         for (stone in stones) {
             val toStoneX = stone.x - targetSeed.x
             val toStoneY = stone.y - targetSeed.y
@@ -451,7 +519,6 @@ class PondSimulation {
                 val closestY = targetSeed.y + dirY * proj
                 val perpDist = hypot(stone.x - closestX, stone.y - closestY)
                 if (perpDist < stone.radius + targetSeed.radius + 0.03f) {
-                    // Steer around the more open side of the stone
                     val sideX = -dirY
                     val sideY = dirX
                     val testPosX = stone.x + sideX * (stone.radius + 0.10f)
@@ -495,6 +562,7 @@ class PondSimulation {
         updateSeeds(dt, reducedMotion)
         updateFlowers(dt)
         updateGlowPlants(dt)
+        updateKoiFish(dt, reducedMotion)
         updateAmbientLife(dt, reducedMotion)
         updateBurstParticles(dt)
         checkLevelCompletion(dt)
@@ -531,27 +599,29 @@ class PondSimulation {
             ripple.radius = (ripple.radius + ripple.expansionSpeed * dt).coerceAtMost(ripple.maxRadius)
 
             // Apply single-pass impulse to each seed as ripple wave front reaches it
-            for (seed in seeds) {
-                if (seed.captureState != CaptureState.FREE) continue
-                val maskBit = 1L shl (seed.index % 62)
-                if ((ripple.affectedSeedMask and maskBit) != 0L) continue
+            if (ripple.affectsSeeds) {
+                for (seed in seeds) {
+                    if (seed.captureState != CaptureState.FREE) continue
+                    val maskBit = 1L shl (seed.index % 62)
+                    if ((ripple.affectedSeedMask and maskBit) != 0L) continue
 
-                val dx = seed.x - ripple.originX
-                val dy = seed.y - ripple.originY
-                val dist = hypot(dx, dy)
-                if (dist <= ripple.maxRadius && ripple.radius >= dist - seed.radius) {
-                    ripple.affectedSeedMask = ripple.affectedSeedMask or maskBit
-                    val normalizedDist = (dist / ripple.maxRadius).coerceIn(0f, 1f)
-                    val falloff = (1f - normalizedDist).pow(1.28f)
-                    if (falloff > 0.02f && dist > 0.004f) {
-                        val nx = dx / dist
-                        val ny = dy / dist
-                        val impulse = (ripple.strength * falloff) / seed.mass.coerceAtLeast(0.4f)
-                        seed.vx += nx * impulse
-                        seed.vy += ny * impulse
-                        seed.pulseGlow = (seed.pulseGlow + falloff * 0.85f).coerceAtMost(1f)
-                        clampSeedSpeed(seed)
-                        pendingEvents.add(SimulationEvent.SeedNudged(falloff))
+                    val dx = seed.x - ripple.originX
+                    val dy = seed.y - ripple.originY
+                    val dist = hypot(dx, dy)
+                    if (dist <= ripple.maxRadius && ripple.radius >= dist - seed.radius) {
+                        ripple.affectedSeedMask = ripple.affectedSeedMask or maskBit
+                        val normalizedDist = (dist / ripple.maxRadius).coerceIn(0f, 1f)
+                        val falloff = (1f - normalizedDist).pow(1.28f)
+                        if (falloff > 0.02f && dist > 0.004f) {
+                            val nx = dx / dist
+                            val ny = dy / dist
+                            val impulse = (ripple.strength * falloff) / seed.mass.coerceAtLeast(0.4f)
+                            seed.vx += nx * impulse
+                            seed.vy += ny * impulse
+                            seed.pulseGlow = (seed.pulseGlow + falloff * 0.85f).coerceAtMost(1f)
+                            clampSeedSpeed(seed)
+                            pendingEvents.add(SimulationEvent.SeedNudged(falloff))
+                        }
                     }
                 }
             }
@@ -569,7 +639,7 @@ class PondSimulation {
                 }
             }
 
-            // Gently nudge floating leaves so the pond reacts everywhere
+            // Gently nudge floating leaves
             for (i in leaves.indices) {
                 val bit = 1L shl (i % 62)
                 if ((ripple.affectedLeafMask and bit) != 0L) continue
@@ -585,7 +655,81 @@ class PondSimulation {
                     leaf.angularVelocity += (if (dx >= 0f) 1f else -1f) * 1.4f * falloff
                 }
             }
+
+            // Gently startle nearby underwater koi so they swish peacefully away from ripples
+            for (i in koiList.indices) {
+                val bit = 1L shl (i % 62)
+                if ((ripple.affectedKoiMask and bit) != 0L) continue
+                val koi = koiList[i]
+                val dx = koi.x - ripple.originX
+                val dy = koi.y - ripple.originY
+                val dist = hypot(dx, dy)
+                if (dist <= ripple.maxRadius * 0.75f && ripple.radius >= dist && dist > 0.01f) {
+                    ripple.affectedKoiMask = ripple.affectedKoiMask or bit
+                    val awayAngle = atan2(dy, dx)
+                    val diff = wrapAngle(awayAngle - koi.heading)
+                    koi.heading += diff * 0.42f
+                    koi.speed = (koi.baseSpeed * 2.15f).coerceAtMost(0.14f)
+                }
+            }
         }
+    }
+
+    private fun updateKoiFish(dt: Float, reducedMotion: Boolean) {
+        val pace = if (reducedMotion) 0.35f else 1.0f
+        for (koi in koiList) {
+            // Relax boosted speed smoothly back to leisurely cruise speed
+            koi.speed += (koi.baseSpeed - koi.speed) * (dt * 1.4f).coerceAtMost(1f)
+
+            // Gentle wandering turns + soft steer back toward pond interior
+            koi.turnTimer -= dt
+            if (koi.turnTimer <= 0f) {
+                koi.turnTimer = 2.6f + (koi.variant * 0.9f)
+                koi.turnTargetOffset = sin(elapsedTime * 0.7f + koi.variant * 2.3f) * 0.45f
+            }
+
+            var steer = koi.turnTargetOffset * dt * 0.65f
+            if (koi.x < 0.16f || koi.x > POND_WIDTH - 0.16f || koi.y < 0.22f || koi.y > POND_HEIGHT - 0.22f) {
+                val toCenter = atan2(POND_HEIGHT * 0.5f - koi.y, POND_WIDTH * 0.5f - koi.x)
+                steer += wrapAngle(toCenter - koi.heading) * dt * 0.95f
+            }
+
+            koi.heading = wrapAngle(koi.heading + steer * pace)
+            val effectiveSpeed = koi.speed * pace
+            koi.swimPhase += dt * (4.0f + (koi.speed / koi.baseSpeed) * 3.8f) * pace
+
+            // Subtle natural head sway as the koi swims
+            val swimHeading = koi.heading + sin(koi.swimPhase) * 0.08f
+            koi.x += cos(swimHeading) * effectiveSpeed * dt
+            koi.y += sin(swimHeading) * effectiveSpeed * dt
+
+            // Articulated follow-the-leader spine segments
+            koi.spineX[0] = koi.x
+            koi.spineY[0] = koi.y
+            val segSpacing = koi.size * 0.26f
+            for (s in 1 until koi.segmentCount) {
+                val prevX = koi.spineX[s - 1]
+                val prevY = koi.spineY[s - 1]
+                val dx = koi.spineX[s] - prevX
+                val dy = koi.spineY[s] - prevY
+                val d = hypot(dx, dy).coerceAtLeast(0.0001f)
+                // Add subtle lateral tail undulation toward rear segments
+                val tailWave = sin(koi.swimPhase - s * 0.72f) * 0.0018f * s * pace
+                val nx = dx / d
+                val ny = dy / d
+                koi.spineX[s] = prevX + nx * segSpacing - ny * tailWave
+                koi.spineY[s] = prevY + ny * segSpacing + nx * tailWave
+            }
+        }
+    }
+
+    private fun wrapAngle(a: Float): Float {
+        var r = a
+        val twoPi = (2.0 * PI).toFloat()
+        val pi = PI.toFloat()
+        while (r > pi) r -= twoPi
+        while (r < -pi) r += twoPi
+        return r
     }
 
     private fun updateSeeds(dt: Float, reducedMotion: Boolean) {
@@ -603,7 +747,7 @@ class PondSimulation {
                     seed.x = seed.captureStartX + (seed.captureTargetX - seed.captureStartX) * eased
                     seed.y = seed.captureStartY + (seed.captureTargetY - seed.captureStartY) * eased
                     seed.trailSampleTimer += dt
-                    if (seed.trailSampleTimer >= 0.025f) {
+                    if (seed.trailSampleTimer >= 0.022f) {
                         seed.trailSampleTimer = 0f
                         seed.recordTrailPoint()
                     }
@@ -613,7 +757,6 @@ class PondSimulation {
                 }
 
                 CaptureState.FREE -> {
-                    // Apply gentle water currents
                     for (cz in currents) {
                         val dx = seed.x - cz.x
                         val dy = seed.y - cz.y
@@ -626,12 +769,10 @@ class PondSimulation {
                         }
                     }
 
-                    // Frame-rate independent water damping
                     val dampFactor = seed.damping.toDouble().pow((dt * 60f).toDouble()).toFloat()
                     seed.vx *= dampFactor
                     seed.vy *= dampFactor
 
-                    // Stop micro-drift
                     if (seed.vx * seed.vx + seed.vy * seed.vy < 0.000004f) {
                         seed.vx = 0f
                         seed.vy = 0f
@@ -646,9 +787,8 @@ class PondSimulation {
                     resolveBoundaryCollisions(seed)
                     checkSeedFlowerCapture(seed)
 
-                    // Update silk motion trail
                     seed.trailSampleTimer += dt
-                    if (seed.trailSampleTimer >= 0.026f) {
+                    if (seed.trailSampleTimer >= 0.022f) {
                         seed.trailSampleTimer = 0f
                         seed.recordTrailPoint()
                     }
@@ -668,11 +808,9 @@ class PondSimulation {
     }
 
     private fun resolveObstacleCollisions(seed: SeedEntity) {
-        // Smooth stone gliding collisions
         for (stone in stones) {
             collideCircleGlide(seed, stone.x, stone.y, stone.radius)
         }
-        // Optional obstacle lily pads
         for (pad in lilyPads) {
             if (pad.isObstacle) {
                 collideCircleGlide(seed, pad.x, pad.y, pad.radius * 0.9f)
@@ -689,11 +827,9 @@ class PondSimulation {
             val dist = sqrt(distSq)
             val nx = dx / dist
             val ny = dy / dist
-            // Push cleanly outside obstacle
             seed.x = obsX + nx * minDist
             seed.y = obsY + ny * minDist
 
-            // Project velocity: gentle cushion normal + smooth tangential glide
             val vn = seed.vx * nx + seed.vy * ny
             if (vn < 0f) {
                 val tx = -ny
@@ -743,7 +879,6 @@ class PondSimulation {
 
             val dist = hypot(flower.x - seed.x, flower.y - seed.y)
 
-            // Awaken Moon Flowers as their matching seed approaches
             if (flower.isMoonFlower && dist < flower.captureRadius * 2.8f) {
                 flower.moonAwakening = (flower.moonAwakening + 0.08f).coerceAtMost(1f)
             }
@@ -763,6 +898,7 @@ class PondSimulation {
                 flower.pulseTimer = 1f
 
                 spawnBloomBurst(flower.x, flower.y, flower.color)
+                spawnBloomWave(flower.x, flower.y, flower.color)
                 pendingEvents.add(SimulationEvent.FlowerBloomed(i, flower.color))
                 return
             }
@@ -770,19 +906,19 @@ class PondSimulation {
     }
 
     private fun spawnBloomBurst(x: Float, y: Float, color: SeedColor) {
-        val count = 16
+        val count = 20
         var spawned = 0
         for (p in burstPool) {
             if (!p.active) {
                 val angle = (spawned.toFloat() / count) * (2f * PI.toFloat()) + (spawned % 3) * 0.14f
-                val speed = 0.08f + (spawned % 4) * 0.038f
+                val speed = 0.075f + (spawned % 5) * 0.036f
                 p.spawn(
                     x = x,
                     y = y,
                     vx = cos(angle) * speed,
                     vy = sin(angle) * speed,
-                    lifetime = 0.85f + (spawned % 3) * 0.25f,
-                    size = 0.008f + (spawned % 3) * 0.004f,
+                    lifetime = 0.90f + (spawned % 4) * 0.24f,
+                    size = 0.007f + (spawned % 3) * 0.0045f,
                     color = color
                 )
                 spawned++
@@ -794,13 +930,12 @@ class PondSimulation {
     private fun updateFlowers(dt: Float) {
         for (flower in flowers) {
             if (flower.isBloomed && flower.bloomProgress < 1f) {
-                flower.bloomProgress = (flower.bloomProgress + dt * 1.65f).coerceAtMost(1f)
+                flower.bloomProgress = (flower.bloomProgress + dt * 1.55f).coerceAtMost(1f)
             }
             if (flower.pulseTimer > 0f) {
-                flower.pulseTimer = (flower.pulseTimer - dt * 1.1f).coerceAtLeast(0f)
+                flower.pulseTimer = (flower.pulseTimer - dt * 1.0f).coerceAtLeast(0f)
             }
             if (flower.isMoonFlower && !flower.isBloomed) {
-                // Gently dim moon flower when no matching seed is nearby
                 var near = false
                 for (seed in seeds) {
                     if (seed.captureState == CaptureState.FREE &&
@@ -832,7 +967,6 @@ class PondSimulation {
         val speedScale = if (reducedMotion) 0.25f else 1f
         val leafDamp = 0.965.pow((dt * 60f).toDouble()).toFloat()
         for (leaf in leaves) {
-            // Very soft natural drift
             leaf.vx = leaf.vx * leafDamp + sin(elapsedTime * 0.3f + leaf.tintIndex) * 0.0004f * speedScale
             leaf.vy = leaf.vy * leafDamp + cos(elapsedTime * 0.25f + leaf.tintIndex) * 0.0004f * speedScale
             leaf.x += leaf.vx * dt
@@ -886,7 +1020,7 @@ class PondSimulation {
             }
         } else if (!completionEmitted) {
             levelCompleteDelay += dt
-            if (levelCompleteDelay >= 0.55f) {
+            if (levelCompleteDelay >= 0.65f) {
                 completionEmitted = true
                 val petals = calculatePetalsEarned(
                     ripplesUsed = rippleCount,
@@ -898,12 +1032,6 @@ class PondSimulation {
     }
 
     companion object {
-        /**
-         * Gentle, encouraging petal rating:
-         * - 3 petals: at or below recommended ripples (+1 grace margin on larger puzzles)
-         * - 2 petals: within recommended + 3 ripples
-         * - 1 petal: always awarded on completion (never punishing!)
-         */
         fun calculatePetalsEarned(ripplesUsed: Int, recommended: Int): Int {
             if (recommended <= 0) return 3
             return when {

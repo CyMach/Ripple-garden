@@ -64,6 +64,7 @@ fun HomeScreen(
     simulation: PondSimulation,
     frameTick: Long,
     onPondTap: (Float, Float) -> Unit,
+    onPondSkim: (Float, Float) -> Unit,
     onContinue: () -> Unit,
     onOpenPuzzleGarden: () -> Unit,
     onOpenFreePond: () -> Unit,
@@ -82,6 +83,7 @@ fun HomeScreen(
             reducedMotion = uiState.settings.reducedMotion,
             highContrast = uiState.settings.highContrast,
             onPondTap = onPondTap,
+            onPondSkim = onPondSkim,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -168,16 +170,28 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(44.dp))
+            Spacer(modifier = Modifier.height(38.dp))
 
-            // Atmospheric serif title
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = WarmGoldAccent.copy(alpha = 0.85f),
-                modifier = Modifier.size(26.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            // Atmospheric serif title with glowing lotus emblem
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(SoftLotusPink.copy(alpha = 0.28f), Color.Transparent)
+                        ),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocalFlorist,
+                    contentDescription = null,
+                    tint = SoftLotusPink.copy(alpha = 0.92f),
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.displayLarge,

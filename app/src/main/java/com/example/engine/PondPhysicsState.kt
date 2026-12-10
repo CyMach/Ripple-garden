@@ -38,7 +38,7 @@ class SeedEntity(
     var pulseGlow: Float = 0f
 ) {
     // Fixed-size trail ring buffer for zero per-frame allocations
-    val trailCapacity = 14
+    val trailCapacity = 16
     val trailX = FloatArray(trailCapacity) { x }
     val trailY = FloatArray(trailCapacity) { y }
     var trailHead = 0
@@ -125,6 +125,9 @@ class RippleEntity {
     var affectedSeedMask: Long = 0L
     var affectedGlowMask: Long = 0L
     var affectedLeafMask: Long = 0L
+    var affectedKoiMask: Long = 0L
+    var affectsSeeds: Boolean = true
+    var tintColor: SeedColor? = null
 
     val alpha: Float
         get() {
@@ -135,19 +138,30 @@ class RippleEntity {
             return fadeIn * fadeOut
         }
 
-    fun spawn(x: Float, y: Float, strength: Float = 0.62f, maxRadius: Float = 0.68f) {
+    fun spawn(
+        x: Float,
+        y: Float,
+        strength: Float = 0.62f,
+        maxRadius: Float = 0.68f,
+        lifetime: Float = 1.35f,
+        affectsSeeds: Boolean = true,
+        tintColor: SeedColor? = null
+    ) {
         active = true
         originX = x
         originY = y
         radius = 0.015f
         this.maxRadius = maxRadius
-        expansionSpeed = maxRadius / 1.0f
-        lifetime = 1.35f
+        this.expansionSpeed = maxRadius / (lifetime * 0.78f).coerceAtLeast(0.4f)
+        this.lifetime = lifetime
         age = 0f
         this.strength = strength
+        this.affectsSeeds = affectsSeeds
+        this.tintColor = tintColor
         affectedSeedMask = 0L
         affectedGlowMask = 0L
         affectedLeafMask = 0L
+        affectedKoiMask = 0L
     }
 }
 
@@ -170,6 +184,49 @@ class AmbientMoteEntity(
     var phase: Float,
     val size: Float,
     val speedFactor: Float
+)
+
+/**
+ * Articulated underwater koi silhouette gliding softly beneath the pond surface.
+ * Uses fixed-size spine arrays for smooth organic S-curve motion with zero allocations.
+ */
+class KoiEntity(
+    var x: Float,
+    var y: Float,
+    var heading: Float,
+    var speed: Float,
+    val baseSpeed: Float,
+    val size: Float,
+    val variant: Int, // 0 = ivory-vermilion, 1 = soft-gold, 2 = moon-silver
+    var swimPhase: Float = 0f,
+    var turnTargetOffset: Float = 0f,
+    var turnTimer: Float = 2f
+) {
+    val segmentCount = 7
+    val spineX = FloatArray(segmentCount) { x }
+    val spineY = FloatArray(segmentCount) { y }
+
+    fun initSpine() {
+        val segSpacing = size * 0.28f
+        val bx = -kotlin.math.cos(heading)
+        val by = -kotlin.math.sin(heading)
+        for (i in 0 until segmentCount) {
+            spineX[i] = x + bx * segSpacing * i
+            spineY[i] = y + by * segSpacing * i
+        }
+    }
+}
+
+/**
+ * Faint deeply submerged riverbed pebbles giving aquatic depth & parallax feel.
+ */
+class BedPebbleEntity(
+    val x: Float,
+    val y: Float,
+    val radiusX: Float,
+    val radiusY: Float,
+    val angle: Float,
+    val shadeIndex: Int
 )
 
 class BurstParticleEntity {

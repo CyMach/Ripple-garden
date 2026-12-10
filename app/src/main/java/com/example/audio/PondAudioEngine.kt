@@ -13,23 +13,24 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight, 100% offline real-time procedural audio synthesizer for Ripple Garden.
- * Generates:
- * - Soft filtered water ambience (gentle pond shimmer)
- * - Unobtrusive ambient pentatonic harmonic pads & sparse chimes
- * - Tactile water droplet ripples, seed nudges, flower bloom bells, and completion arpeggios
+ * Lush, 100% offline real-time stereo procedural sound engine for Ripple Garden.
+ * Features:
+ * - Warm stereo cross-fed acoustic reverb tail (courtyard pond ambience)
+ * - Spatially panned organic water droplets & soft finger-skim shimmers
+ * - Harmonic kalimba/celesta flower blooms & Lydian harp completion chords
+ * - Wide detuned stereo ambient pad & double-filtered soothing water murmur
  */
 class PondAudioEngine {
 
     private val sampleRate = 22050
-    private val bufferSamples = 1024
+    private val frameCount = 768 // stereo frames per buffer (~35ms latency)
     private val running = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
     private val settingsRef = AtomicReference(UserSettings())
 
     private var audioThread: Thread? = null
 
-    private enum class VoiceKind { WATER_DROP, CHIME, SEED_SHIMMER, UI_TAP }
+    private enum class VoiceKind { WATER_DROP, WATER_SKIM, CHIME, SEED_SHIMMER, UI_TAP }
 
     private class SynthVoice {
         @Volatile var active = false
@@ -39,21 +40,24 @@ class PondAudioEngine {
         var baseFreq = 440f
         var endFreq = 660f
         var gain = 0.25f
+        var pan = 0f // -1.0 left .. +1.0 right
         var phase = 0f
         var phase2 = 0f
+        var phase3 = 0f
         var delaySeconds = 0f
     }
 
-    private val voices = Array(14) { SynthVoice() }
+    private val voices = Array(18) { SynthVoice() }
     private val voiceLock = Any()
 
-    // Pentatonic C-major-9 scale frequencies (Hz) for peaceful, never-dissonant chimes
+    // Lydian-tinted pentatonic scale (C4..G5) for warm, transcendent, never-harsh chords
     private val pentatonicScale = floatArrayOf(
         261.63f, // C4
         293.66f, // D4
         329.63f, // E4
         392.00f, // G4
         440.00f, // A4
+        493.88f, // B4
         523.25f, // C5
         587.33f, // D5
         659.25f, // E5
@@ -67,7 +71,7 @@ class PondAudioEngine {
     fun start() {
         if (running.getAndSet(true)) return
         paused.set(false)
-        audioThread = Thread({ runAudioLoop() }, "RippleGardenAudio").apply {
+        audioThread = Thread({ runAudioLoop() }, "RippleGardenStereoAudio").apply {
             priority = Thread.NORM_PRIORITY
             isDaemon = true
             start()
@@ -88,52 +92,73 @@ class PondAudioEngine {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
 
-        // Pitch subtly varies across the pond for organic tactile variety
-        val base = 310f + (1f - normalizedY.coerceIn(0f, 1f)) * 180f + (normalizedX - 0.5f) * 45f
+        val pan = ((normalizedX.coerceIn(0f, 1f) - 0.5f) * 1.1f).coerceIn(-0.65f, 0.65f)
+        val base = 295f + (1f - normalizedY.coerceIn(0f, 1f)) * 185f + (normalizedX - 0.5f) * 40f
         spawnVoice(
             kind = VoiceKind.WATER_DROP,
             baseFreq = base,
-            endFreq = base * 1.62f,
-            duration = 0.28f,
-            gain = 0.24f
+            endFreq = base * 1.72f,
+            duration = 0.34f,
+            gain = 0.25f,
+            pan = pan
+        )
+    }
+
+    fun playWaterSkim(normalizedX: Float, normalizedY: Float) {
+        val s = settingsRef.get()
+        if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
+        val pan = ((normalizedX.coerceIn(0f, 1f) - 0.5f) * 1.1f).coerceIn(-0.65f, 0.65f)
+        val base = 420f + (1f - normalizedY.coerceIn(0f, 1f)) * 220f
+        spawnVoice(
+            kind = VoiceKind.WATER_SKIM,
+            baseFreq = base,
+            endFreq = base * 1.38f,
+            duration = 0.20f,
+            gain = 0.11f,
+            pan = pan
         )
     }
 
     fun playSeedNudge(intensity: Float) {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
-        val note = pentatonicScale[(intensity * 5f).toInt().coerceIn(0, 5)]
+        val note = pentatonicScale[(intensity * 6f).toInt().coerceIn(0, 6)]
         spawnVoice(
             kind = VoiceKind.SEED_SHIMMER,
             baseFreq = note * 1.5f,
             endFreq = note * 1.5f,
-            duration = 0.35f,
-            gain = 0.07f * intensity.coerceIn(0.2f, 1f)
+            duration = 0.45f,
+            gain = 0.065f * intensity.coerceIn(0.2f, 1f),
+            pan = (intensity - 0.5f) * 0.5f
         )
     }
 
     fun playFlowerBloom(flowerIndex: Int) {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
-        val idx = (flowerIndex * 2 + 2) % pentatonicScale.size
+        val idx = (flowerIndex * 2 + 2) % (pentatonicScale.size - 1)
         val root = pentatonicScale[idx]
-        spawnVoice(VoiceKind.CHIME, root, root, 1.35f, 0.20f)
-        spawnVoice(VoiceKind.CHIME, root * 1.5f, root * 1.5f, 1.15f, 0.11f, delay = 0.07f)
+        val pan = if (flowerIndex % 2 == 0) -0.22f else 0.22f
+        spawnVoice(VoiceKind.CHIME, root, root, 1.80f, 0.20f, pan = pan)
+        spawnVoice(VoiceKind.CHIME, root * 1.5f, root * 1.5f, 1.50f, 0.11f, pan = -pan, delay = 0.065f)
+        spawnVoice(VoiceKind.SEED_SHIMMER, root * 2.0f, root * 2.0f, 1.90f, 0.06f, pan = 0f, delay = 0.12f)
     }
 
     fun playLevelComplete() {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
-        val arpeggio = intArrayOf(0, 2, 3, 5, 7)
+        val arpeggio = intArrayOf(0, 2, 3, 5, 7, 9)
         arpeggio.forEachIndexed { i, scaleIndex ->
             val freq = pentatonicScale[scaleIndex]
+            val pan = -0.35f + (i.toFloat() / arpeggio.lastIndex) * 0.70f
             spawnVoice(
                 kind = VoiceKind.CHIME,
                 baseFreq = freq,
                 endFreq = freq,
-                duration = 1.85f,
-                gain = 0.16f,
-                delay = i * 0.13f
+                duration = 2.25f,
+                gain = 0.15f,
+                pan = pan,
+                delay = i * 0.115f
             )
         }
     }
@@ -141,7 +166,7 @@ class PondAudioEngine {
     fun playUiTap() {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
-        spawnVoice(VoiceKind.UI_TAP, 520f, 380f, 0.07f, 0.12f)
+        spawnVoice(VoiceKind.UI_TAP, 510f, 360f, 0.075f, 0.11f, pan = 0f)
     }
 
     private fun spawnVoice(
@@ -150,6 +175,7 @@ class PondAudioEngine {
         endFreq: Float,
         duration: Float,
         gain: Float,
+        pan: Float = 0f,
         delay: Float = 0f
     ) {
         synchronized(voiceLock) {
@@ -159,9 +185,11 @@ class PondAudioEngine {
             slot.endFreq = endFreq
             slot.durationSeconds = duration
             slot.gain = gain
+            slot.pan = pan.coerceIn(-1f, 1f)
             slot.ageSeconds = 0f
             slot.phase = 0f
             slot.phase2 = 0f
+            slot.phase3 = 0f
             slot.delaySeconds = delay
             slot.active = true
         }
@@ -170,9 +198,9 @@ class PondAudioEngine {
     private fun runAudioLoop() {
         val minBufBytes = AudioTrack.getMinBufferSize(
             sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(bufferSamples * 2)
+        ).coerceAtLeast(frameCount * 4)
 
         val track = runCatching {
             AudioTrack.Builder()
@@ -186,7 +214,7 @@ class PondAudioEngine {
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                         .build()
                 )
                 .setBufferSizeInBytes(minBufBytes * 2)
@@ -194,25 +222,41 @@ class PondAudioEngine {
                 .build()
         }.getOrNull() ?: return
 
-        val pcm = ShortArray(bufferSamples)
+        val pcm = ShortArray(frameCount * 2)
         val dt = 1f / sampleRate
         val twoPi = (2.0 * PI).toFloat()
         val rng = Random(1337)
 
-        // Low-pass filtered noise state for silky pond water ambience
-        var lp1 = 0f
-        var lp2 = 0f
+        // Stereo cross-fed warm reverb delay buffers (zero allocations after init)
+        val reverbLenL = 6144 // ~278ms
+        val reverbLenR = 8448 // ~383ms
+        val revBufL = FloatArray(reverbLenL)
+        val revBufR = FloatArray(reverbLenR)
+        var revIdxL = 0
+        var revIdxR = 0
+        var revLpL = 0f
+        var revLpR = 0f
+
+        // Stereo pond water ambience filters
+        var lp1L = 0f
+        var lp2L = 0f
+        var lp1R = 0f
+        var lp2R = 0f
         var ambientClock = 0f
 
-        // Gentle evolving pad state
+        // Lush wide stereo ambient pad oscillators
         var padPhaseA = 0f
         var padPhaseB = 0f
         var padPhaseC = 0f
-        var musicNoteTimer = 1.5f
-        var musicNoteIndex = 0
-        var padTargetFreqA = 130.81f // C3
-        var padTargetFreqB = 196.00f // G3
-        var padTargetFreqC = 293.66f // D4
+        var padPhaseDetune = 0f
+        var musicNoteTimer = 1.6f
+        var chordIndex = 0
+        var targetA = 130.81f
+        var targetB = 196.00f
+        var targetC = 293.66f
+        var curA = targetA
+        var curB = targetB
+        var curC = targetC
 
         try {
             track.play()
@@ -231,52 +275,68 @@ class PondAudioEngine {
 
                 val allowMusic = s.audioMode == AudioMode.MUSIC_AND_EFFECTS && s.musicVolume > 0.01f
                 val allowSfx = s.audioMode == AudioMode.MUSIC_AND_EFFECTS && s.sfxVolume > 0.01f
-                val ambientGain = s.ambientVolume * 0.10f
-                val musicGain = if (allowMusic) s.musicVolume * 0.085f else 0f
+                val ambientGain = s.ambientVolume * 0.095f
+                val musicGain = if (allowMusic) s.musicVolume * 0.082f else 0f
                 val sfxScale = if (allowSfx) s.sfxVolume else 0f
 
-                for (i in 0 until bufferSamples) {
+                for (f in 0 until frameCount) {
                     ambientClock += dt
-                    var sample = 0f
+                    var dryL = 0f
+                    var dryR = 0f
+                    var reverbSendL = 0f
+                    var reverbSendR = 0f
 
-                    // 1. Gentle water pond ambience (double-filtered pink-ish water shimmer with slow breathing LFO)
+                    // 1. Stereo gentle brook / pond water shimmer
                     if (ambientGain > 0.0005f) {
-                        val white = rng.nextFloat() * 2f - 1f
-                        lp1 += 0.045f * (white - lp1)
-                        lp2 += 0.018f * (lp1 - lp2)
-                        val swell = 0.65f + 0.35f * sin(ambientClock * 0.24f)
-                        sample += (lp2 * 2.2f + (lp1 - lp2) * 0.22f) * swell * ambientGain
+                        val wL = rng.nextFloat() * 2f - 1f
+                        val wR = rng.nextFloat() * 2f - 1f
+                        lp1L += 0.042f * (wL - lp1L)
+                        lp2L += 0.016f * (lp1L - lp2L)
+                        lp1R += 0.042f * (wR - lp1R)
+                        lp2R += 0.016f * (lp1R - lp2R)
+                        val swellL = 0.65f + 0.35f * sin(ambientClock * 0.21f)
+                        val swellR = 0.65f + 0.35f * sin(ambientClock * 0.21f + 0.8f)
+                        dryL += (lp2L * 2.1f + (lp1L - lp2L) * 0.20f) * swellL * ambientGain
+                        dryR += (lp2R * 2.1f + (lp1R - lp2R) * 0.20f) * swellR * ambientGain
                     }
 
-                    // 2. Subtle atmospheric ambient music pad + sparse quiet pentatonic note
+                    // 2. Lush wide stereo harmonic pad with smooth chord glissando
                     if (musicGain > 0.0005f) {
                         musicNoteTimer -= dt
                         if (musicNoteTimer <= 0f) {
-                            musicNoteTimer = 4.5f + rng.nextFloat() * 3.5f
-                            musicNoteIndex = (musicNoteIndex + 1 + rng.nextInt(2)) % 4
-                            when (musicNoteIndex) {
-                                0 -> { padTargetFreqA = 130.81f; padTargetFreqB = 196.00f; padTargetFreqC = 293.66f } // Cmaj9
-                                1 -> { padTargetFreqA = 110.00f; padTargetFreqB = 164.81f; padTargetFreqC = 261.63f } // Am7
-                                2 -> { padTargetFreqA = 174.61f; padTargetFreqB = 220.00f; padTargetFreqC = 329.63f } // Fmaj7
-                                else -> { padTargetFreqA = 146.83f; padTargetFreqB = 220.00f; padTargetFreqC = 329.63f } // Dm9
+                            musicNoteTimer = 5.0f + rng.nextFloat() * 3.8f
+                            chordIndex = (chordIndex + 1 + rng.nextInt(2)) % 4
+                            when (chordIndex) {
+                                0 -> { targetA = 130.81f; targetB = 196.00f; targetC = 293.66f } // Cmaj9
+                                1 -> { targetA = 110.00f; targetB = 164.81f; targetC = 246.94f } // Am9
+                                2 -> { targetA = 174.61f; targetB = 220.00f; targetC = 329.63f } // Fmaj7
+                                else -> { targetA = 146.83f; targetB = 220.00f; targetC = 329.63f } // Dm9
                             }
-                            // Occasional soft music box tone
                             if (allowMusic) {
                                 val bellFreq = pentatonicScale[rng.nextInt(3, pentatonicScale.size)]
-                                spawnVoice(VoiceKind.SEED_SHIMMER, bellFreq, bellFreq, 2.1f, 0.045f * s.musicVolume)
+                                val bellPan = (rng.nextFloat() - 0.5f) * 0.7f
+                                spawnVoice(VoiceKind.SEED_SHIMMER, bellFreq, bellFreq, 2.4f, 0.042f * s.musicVolume, pan = bellPan)
                             }
                         }
-                        padPhaseA = (padPhaseA + twoPi * padTargetFreqA * dt) % twoPi
-                        padPhaseB = (padPhaseB + twoPi * padTargetFreqB * dt) % twoPi
-                        padPhaseC = (padPhaseC + twoPi * padTargetFreqC * dt) % twoPi
-                        val breathe = 0.60f + 0.40f * sin(ambientClock * 0.32f)
-                        val pad = (sin(padPhaseA) * 0.48f + sin(padPhaseB) * 0.32f + sin(padPhaseC) * 0.20f)
-                        sample += pad * breathe * musicGain
+                        // Smooth slow pitch glide between chords (zero abrupt clicks!)
+                        curA += (targetA - curA) * 0.0006f
+                        curB += (targetB - curB) * 0.0006f
+                        curC += (targetC - curC) * 0.0006f
+
+                        padPhaseA = (padPhaseA + twoPi * curA * dt) % twoPi
+                        padPhaseB = (padPhaseB + twoPi * curB * dt) % twoPi
+                        padPhaseC = (padPhaseC + twoPi * curC * dt) % twoPi
+                        padPhaseDetune = (padPhaseDetune + twoPi * (curB * 1.003f) * dt) % twoPi
+
+                        val breathe = 0.62f + 0.38f * sin(ambientClock * 0.28f)
+                        val padL = (sin(padPhaseA) * 0.46f + sin(padPhaseB) * 0.30f + sin(padPhaseC) * 0.24f) * breathe * musicGain
+                        val padR = (sin(padPhaseA) * 0.46f + sin(padPhaseDetune) * 0.30f + sin(padPhaseC) * 0.24f) * breathe * musicGain
+                        dryL += padL
+                        dryR += padR
                     }
 
-                    // 3. Polyphonic interactive SFX voices
+                    // 3. Spatially panned polyphonic voices + reverb send
                     if (sfxScale > 0.001f || allowMusic) {
-                        var voiceSum = 0f
                         synchronized(voiceLock) {
                             for (v in voices) {
                                 if (!v.active) continue
@@ -290,41 +350,78 @@ class PondAudioEngine {
                                     continue
                                 }
                                 val t = v.ageSeconds / v.durationSeconds
-                                when (v.kind) {
+                                val monoSample = when (v.kind) {
                                     VoiceKind.WATER_DROP -> {
-                                        // Smooth rising pitch bubble drop with soft exponential envelope
-                                        val freq = v.baseFreq + (v.endFreq - v.baseFreq) * (1f - exp(-t * 4.5f))
+                                        val freq = v.baseFreq + (v.endFreq - v.baseFreq) * (1f - exp(-t * 4.8f))
                                         v.phase += twoPi * freq * dt
-                                        val env = (t / 0.04f).coerceAtMost(1f) * exp(-t * 5.2f)
-                                        voiceSum += sin(v.phase) * env * v.gain * sfxScale
+                                        v.phase2 += twoPi * (v.baseFreq * 0.52f) * dt
+                                        v.phase3 += twoPi * (freq * 2.02f) * dt
+                                        val envMain = (t / 0.03f).coerceAtMost(1f) * exp(-t * 5.4f)
+                                        val envBody = (t / 0.015f).coerceAtMost(1f) * exp(-t * 9.0f)
+                                        val tone = sin(v.phase) * 0.72f * envMain +
+                                            sin(v.phase2) * 0.20f * envBody +
+                                            sin(v.phase3) * 0.10f * envBody
+                                        tone * v.gain * sfxScale
+                                    }
+                                    VoiceKind.WATER_SKIM -> {
+                                        val freq = v.baseFreq + (v.endFreq - v.baseFreq) * t
+                                        v.phase += twoPi * freq * dt
+                                        val env = (t / 0.12f).coerceAtMost(1f) * exp(-t * 6.0f)
+                                        sin(v.phase) * env * v.gain * sfxScale
                                     }
                                     VoiceKind.CHIME -> {
                                         v.phase += twoPi * v.baseFreq * dt
                                         v.phase2 += twoPi * (v.baseFreq * 2.0f) * dt
-                                        val env = (t / 0.015f).coerceAtMost(1f) * exp(-t * 3.2f)
-                                        val tone = sin(v.phase) * 0.78f + sin(v.phase2) * 0.22f * exp(-t * 5f)
-                                        voiceSum += tone * env * v.gain * sfxScale
+                                        v.phase3 += twoPi * (v.baseFreq * 3.0f) * dt
+                                        val env = (t / 0.012f).coerceAtMost(1f) * exp(-t * 2.9f)
+                                        val tone = sin(v.phase) * 0.72f +
+                                            sin(v.phase2) * 0.20f * exp(-t * 4.2f) +
+                                            sin(v.phase3) * 0.08f * exp(-t * 7.0f)
+                                        tone * env * v.gain * sfxScale
                                     }
                                     VoiceKind.SEED_SHIMMER -> {
                                         v.phase += twoPi * v.baseFreq * dt
-                                        val env = (t / 0.08f).coerceAtMost(1f) * exp(-t * 2.8f)
-                                        voiceSum += sin(v.phase) * env * v.gain
+                                        val env = (t / 0.06f).coerceAtMost(1f) * exp(-t * 2.5f)
+                                        sin(v.phase) * env * v.gain
                                     }
                                     VoiceKind.UI_TAP -> {
                                         val freq = v.baseFreq + (v.endFreq - v.baseFreq) * t
                                         v.phase += twoPi * freq * dt
-                                        val env = (t / 0.08f).coerceAtMost(1f) * exp(-t * 7.5f)
-                                        voiceSum += sin(v.phase) * env * v.gain * sfxScale
+                                        val env = (t / 0.06f).coerceAtMost(1f) * exp(-t * 8.0f)
+                                        sin(v.phase) * env * v.gain * sfxScale
                                     }
+                                }
+
+                                val gainL = (1f - v.pan) * 0.5f + 0.25f
+                                val gainR = (1f + v.pan) * 0.5f + 0.25f
+                                val vL = monoSample * gainL
+                                val vR = monoSample * gainR
+                                dryL += vL
+                                dryR += vR
+
+                                if (v.kind != VoiceKind.UI_TAP) {
+                                    reverbSendL += vL * 0.44f
+                                    reverbSendR += vR * 0.44f
                                 }
                             }
                         }
-                        sample += voiceSum
                     }
 
-                    // Soft clip limiter to prevent any digital distortion
-                    val clamped = sample.coerceIn(-0.92f, 0.92f)
-                    pcm[i] = (clamped * 32767f).toInt().toShort()
+                    // 4. Cross-fed warm low-pass stereo courtyard reverb
+                    val delayedL = revBufL[revIdxL]
+                    val delayedR = revBufR[revIdxR]
+                    revLpL += 0.24f * (delayedL - revLpL)
+                    revLpR += 0.24f * (delayedR - revLpR)
+                    // Cross-feed left into right and right into left for lush stereo shimmer
+                    revBufL[revIdxL] = (reverbSendL + revLpR * 0.44f).coerceIn(-0.9f, 0.9f)
+                    revBufR[revIdxR] = (reverbSendR + revLpL * 0.44f).coerceIn(-0.9f, 0.9f)
+                    revIdxL = (revIdxL + 1) % reverbLenL
+                    revIdxR = (revIdxR + 1) % reverbLenR
+
+                    val outL = (dryL + revLpL * 0.46f).coerceIn(-0.92f, 0.92f)
+                    val outR = (dryR + revLpR * 0.46f).coerceIn(-0.92f, 0.92f)
+                    pcm[f * 2] = (outL * 32767f).toInt().toShort()
+                    pcm[f * 2 + 1] = (outR * 32767f).toInt().toShort()
                 }
 
                 track.write(pcm, 0, pcm.size)

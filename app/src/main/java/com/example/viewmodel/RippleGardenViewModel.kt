@@ -381,6 +381,18 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun onPondSkimmed(pondX: Float, pondY: Float) {
+        val state = _uiState.value
+        val canSkim = state.screen == AppScreen.HOME ||
+            (state.screen == AppScreen.GAME &&
+                state.mode == GameMode.FREE_POND &&
+                state.freePondTool == FreePondTool.RIPPLE &&
+                !state.isPaused)
+        if (!canSkim) return
+        simulation.spawnSkimRipple(pondX, pondY)
+        audioEngine.playWaterSkim(pondX, pondY)
+    }
+
     fun undoRipple() {
         if (simulation.undoLastRipple()) {
             audioEngine.playUiTap()
