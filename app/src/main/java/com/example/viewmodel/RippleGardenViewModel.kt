@@ -691,13 +691,34 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         if (state.mode == GameMode.FREE_POND) {
             when (state.freePondTool) {
                 FreePondTool.RIPPLE -> simulation.spawnRipple(pondX, pondY, countTowardScore = false, power = power)
-                FreePondTool.SEED -> simulation.placeFreePondSeed(pondX, pondY)
-                FreePondTool.FLOWER -> simulation.placeFreePondFlower(pondX, pondY)
-                FreePondTool.STONE -> simulation.placeFreePondStone(pondX, pondY)
-                FreePondTool.CURRENT -> simulation.placeFreePondCurrent(pondX, pondY)
-                FreePondTool.EDDY -> simulation.placeFreePondEddy(pondX, pondY)
-                FreePondTool.GLOW_PLANT -> simulation.placeFreePondGlowPlant(pondX, pondY)
-                FreePondTool.BELL -> simulation.placeFreePondBell(pondX, pondY)
+                FreePondTool.SEED -> {
+                    simulation.placeFreePondSeed(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
+                FreePondTool.FLOWER -> {
+                    simulation.placeFreePondFlower(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
+                FreePondTool.STONE -> {
+                    simulation.placeFreePondStone(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
+                FreePondTool.CURRENT -> {
+                    simulation.placeFreePondCurrent(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
+                FreePondTool.EDDY -> {
+                    simulation.placeFreePondEddy(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
+                FreePondTool.GLOW_PLANT -> {
+                    simulation.placeFreePondGlowPlant(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
+                FreePondTool.BELL -> {
+                    simulation.placeFreePondBell(pondX, pondY)
+                    haptics.gentleRipple(state.settings.hapticsEnabled)
+                }
             }
             return
         }
@@ -888,6 +909,9 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun setHapticsEnabled(enabled: Boolean) {
         audioEngine.playUiTap()
+        if (enabled) {
+            haptics.gentleRipple(true)
+        }
         viewModelScope.launch { repository.updateSettings { it.copy(hapticsEnabled = enabled) } }
     }
 
