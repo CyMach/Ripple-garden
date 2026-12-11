@@ -251,14 +251,14 @@ internal class MusicalComposer {
         tonicArpeggio = floatArrayOf(261.63f, 329.63f, 392.00f, 493.88f, 587.33f, 783.99f)
     )
 
-    // ==================== 4 ARCADE WORLD SCORES ====================
+    // ==================== 4 DISTINCT ARCADE & CINEMATIC WORLD SCORES ====================
 
     private val rocketToyboxScore = ThemeScore(
-        keyLabel = "C Major • Toybox",
-        bpm = 84f,
+        keyLabel = "C Major • Toybox Pop",
+        bpm = 114f,
         chords = arrayOf(
             ChordVoicing(
-                name = "C maj9",
+                name = "C maj",
                 bassHz = 130.81f,
                 padNotes = floatArrayOf(130.81f, 196.00f, 261.63f, 329.63f),
                 melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f, 659.25f)
@@ -286,32 +286,32 @@ internal class MusicalComposer {
     )
 
     private val retroDaveScore = ThemeScore(
-        keyLabel = "A Minor • 2000s Quest",
-        bpm = 92f,
+        keyLabel = "A Minor • 16-Bit Quest",
+        bpm = 132f,
         chords = arrayOf(
             ChordVoicing(
-                name = "A min9",
+                name = "A min",
                 bassHz = 110.00f,
-                padNotes = floatArrayOf(110.00f, 164.81f, 246.94f, 261.63f),
+                padNotes = floatArrayOf(110.00f, 164.81f, 220.00f, 261.63f),
                 melodyPalette = floatArrayOf(220.00f, 261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f)
             ),
             ChordVoicing(
-                name = "F maj7",
+                name = "F maj",
                 bassHz = 174.61f,
-                padNotes = floatArrayOf(174.61f, 220.00f, 261.63f, 329.63f),
+                padNotes = floatArrayOf(174.61f, 220.00f, 261.63f, 349.23f),
                 melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 349.23f, 440.00f, 523.25f, 659.25f)
             ),
             ChordVoicing(
-                name = "C maj9",
+                name = "C maj",
                 bassHz = 130.81f,
-                padNotes = floatArrayOf(130.81f, 196.00f, 246.94f, 293.66f),
+                padNotes = floatArrayOf(130.81f, 196.00f, 261.63f, 329.63f),
                 melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 493.88f, 523.25f, 659.25f)
             ),
             ChordVoicing(
-                name = "G sus4",
-                bassHz = 196.00f,
-                padNotes = floatArrayOf(196.00f, 261.63f, 293.66f, 392.00f),
-                melodyPalette = floatArrayOf(293.66f, 329.63f, 392.00f, 440.00f, 493.88f, 587.33f, 783.99f)
+                name = "E dom",
+                bassHz = 164.81f,
+                padNotes = floatArrayOf(164.81f, 207.65f, 246.94f, 329.63f),
+                melodyPalette = floatArrayOf(246.94f, 293.66f, 329.63f, 415.30f, 493.88f, 587.33f, 659.25f)
             )
         ),
         tonicArpeggio = floatArrayOf(220.00f, 261.63f, 329.63f, 440.00f, 523.25f, 659.25f)
@@ -319,7 +319,7 @@ internal class MusicalComposer {
 
     private val shadowKnightScore = ThemeScore(
         keyLabel = "C Minor • Gotham Night",
-        bpm = 76f,
+        bpm = 96f,
         chords = arrayOf(
             ChordVoicing(
                 name = "C min9",
@@ -329,8 +329,8 @@ internal class MusicalComposer {
             ),
             ChordVoicing(
                 name = "Ab maj7",
-                bassHz = 207.65f,
-                padNotes = floatArrayOf(207.65f, 261.63f, 311.13f, 392.00f),
+                bassHz = 103.83f,
+                padNotes = floatArrayOf(155.56f, 207.65f, 261.63f, 311.13f),
                 melodyPalette = floatArrayOf(261.63f, 311.13f, 349.23f, 392.00f, 466.16f, 523.25f, 622.25f)
             ),
             ChordVoicing(
@@ -340,18 +340,18 @@ internal class MusicalComposer {
                 melodyPalette = floatArrayOf(261.63f, 293.66f, 311.13f, 349.23f, 415.30f, 523.25f, 622.25f)
             ),
             ChordVoicing(
-                name = "G min7",
-                bassHz = 196.00f,
-                padNotes = floatArrayOf(196.00f, 233.08f, 293.66f, 349.23f),
-                melodyPalette = floatArrayOf(261.63f, 293.66f, 349.23f, 392.00f, 466.16f, 587.33f, 698.46f)
+                name = "G sus4",
+                bassHz = 146.83f,
+                padNotes = floatArrayOf(146.83f, 196.00f, 246.94f, 293.66f),
+                melodyPalette = floatArrayOf(246.94f, 293.66f, 349.23f, 392.00f, 493.88f, 587.33f, 698.46f)
             )
         ),
-        tonicArpeggio = floatArrayOf(261.63f, 311.13f, 392.00f, 466.16f, 523.25f, 783.99f)
+        tonicArpeggio = floatArrayOf(196.00f, 261.63f, 311.13f, 392.00f, 523.25f, 622.25f)
     )
 
     private val spacePinballScore = ThemeScore(
-        keyLabel = "F Lydian • Cosmic",
-        bpm = 90f,
+        keyLabel = "F Lydian • Neon Synthwave",
+        bpm = 124f,
         chords = arrayOf(
             ChordVoicing(
                 name = "F maj9",
@@ -381,22 +381,56 @@ internal class MusicalComposer {
         tonicArpeggio = floatArrayOf(261.63f, 329.63f, 392.00f, 493.88f, 659.25f, 880.00f)
     )
 
-    // Curated lyrical melodic motifs (indices into the 7-note chord-consonant palette; -1 = breath rest)
-    private val motifs = arrayOf(
-        intArrayOf(0, 2, 4, -1, 3, -1, 2, -1),    // Rising arch & gentle settle
-        intArrayOf(4, 3, 2, -1, 0, -1, 2, -1),    // Descending sigh & lift
-        intArrayOf(2, 4, 5, -1, 4, 3, -1, -1),    // Hopeful ascent
-        intArrayOf(1, 3, 2, -1, 4, -1, 6, -1),    // Water-ripple sparkle
-        intArrayOf(5, 4, 2, -1, 3, 1, 0, -1),     // Evening cadence
-        intArrayOf(0, -1, 3, 4, -1, 2, -1, -1)    // Sparse zen meditation
+    // Classic Garden meditative lyrical motifs (preserved identically)
+    private val gardenMotifs = arrayOf(
+        intArrayOf(0, 2, 4, -1, 3, -1, 2, -1),
+        intArrayOf(4, 3, 2, -1, 0, -1, 2, -1),
+        intArrayOf(2, 4, 5, -1, 4, 3, -1, -1),
+        intArrayOf(1, 3, 2, -1, 4, -1, 6, -1),
+        intArrayOf(5, 4, 2, -1, 3, 1, 0, -1),
+        intArrayOf(0, -1, 3, 4, -1, 2, -1, -1)
     )
+
+    // Rocket Toybox cheerful bouncy cartoon hooks (4 bars of catchy playground melodies!)
+    private val toyboxHooks = arrayOf(
+        intArrayOf(2, -1, 3, 5, -1, 4, 3, 2),
+        intArrayOf(5, 4, 3, -1, 2, 3, 5, -1),
+        intArrayOf(0, 2, 3, 5, 6, -1, 5, 3),
+        intArrayOf(3, 5, -1, 4, 2, -1, 3, 0)
+    )
+
+    // Retro Dave heroic 2000s DOS adventure melodies (catchy energetic 8-bit phrases!)
+    private val retroDaveHooks = arrayOf(
+        intArrayOf(0, 3, 4, 5, -1, 4, 3, 1),
+        intArrayOf(5, -1, 6, 5, 4, 3, 2, 3),
+        intArrayOf(0, 2, 3, 5, 6, 5, 4, -1),
+        intArrayOf(4, 3, 1, 0, 1, 3, 4, 5)
+    )
+
+    // Dark Knight brooding superhero brass calls (iconic dramatic minor intervals)
+    private val shadowKnightBrassCalls = arrayOf(
+        intArrayOf(0, -1, -1, 1, 2, -1, -1, -1),   // C .. D Eb (classic Gotham rising tension!)
+        intArrayOf(3, -1, -1, -1, 2, -1, 0, -1),  // G .... Eb . C (heroic resolve)
+        intArrayOf(2, -1, 3, -1, 5, -1, -1, -1),  // Eb . G . C5 (soaring cape sweep)
+        intArrayOf(4, -1, 3, -1, 1, -1, 0, -1)    // Bb . G . D . C (dark cadence)
+    )
+
+    // Space Pinball soaring 80s neon synthwave lead hooks + stereo arpeggio pattern
+    private val spacePinballHooks = arrayOf(
+        intArrayOf(4, -1, 5, -1, 6, -1, 4, 3),
+        intArrayOf(6, -1, 5, 4, -1, 3, 2, -1),
+        intArrayOf(2, 4, 6, -1, 5, -1, 4, 5),
+        intArrayOf(5, -1, 4, 2, 3, -1, 4, -1)
+    )
+    private val spacePinballArpPattern = intArrayOf(0, 2, 4, 5, 6, 5, 4, 2)
 
     private val rng = Random(202612)
     private var activeTheme = PondTheme.TWILIGHT
     private var activeWorld = GameWorld.ROCKET_TOYBOX
     private var chordIndex = 0
     private var stepInBar = 0       // 0..7 eighth-note steps per 4/4 bar
-    private var barInPhrase = 0     // 0..1 (2 bars per chord = ~7.5s calm harmonic breathing)
+    private var barInPhrase = 0     // 0..1 (bars per chord depend on world!)
+    private var phraseCounter = 0
     private var motifIndex = 0
     private var beatAccumSec = 0f
     private var isInitialized = false
@@ -445,8 +479,8 @@ internal class MusicalComposer {
     }
 
     /**
-     * Advances the musical clock by [blockDtSec] and schedules tasteful, expressive acoustic notes
-     * + seamless dual-slot pad chord transitions.
+     * Advances the musical clock by [blockDtSec] and schedules world-specific music
+     * (melody, bassline, arpeggio, percussion, and dual-slot crossfading chord pad).
      */
     fun advance(
         blockDtSec: Float,
@@ -471,8 +505,9 @@ internal class MusicalComposer {
     ) {
         val score = scoreFor(theme, world)
         currentKeyLabel = score.keyLabel
+        val eighthSec = 60f / (score.bpm * 2f)
 
-        // Theme/world change or initial boot -> smoothly crossfade pad to tonic chord (ZERO glitch!)
+        // Theme/world change or initial boot -> immediately crossfade pad & trigger beat 0!
         if (!isInitialized || theme != activeTheme || world != activeWorld) {
             isInitialized = true
             activeTheme = theme
@@ -480,14 +515,15 @@ internal class MusicalComposer {
             chordIndex = 0
             barInPhrase = 0
             stepInBar = 0
-            beatAccumSec = 0f
-            motifIndex = rng.nextInt(motifs.size)
+            phraseCounter = 0
+            beatAccumSec = eighthSec // fire beat 0 immediately so world switch sounds instant!
+            motifIndex = 0
             val tonic = score.chords[0]
             currentChord = tonic
             pad.transitionToChord(tonic.padNotes[0], tonic.padNotes[1], tonic.padNotes[2], tonic.padNotes[3])
         }
 
-        // Celebration -> gently resolve pad home to tonic Maj9
+        // Celebration -> resolve pad home to tonic
         if (isCelebration && !lastCelebration) {
             lastCelebration = true
             chordIndex = 0
@@ -498,8 +534,6 @@ internal class MusicalComposer {
             lastCelebration = false
         }
 
-        // Eighth-note step duration at theme's meditative BPM
-        val eighthSec = 60f / (score.bpm * 2f)
         beatAccumSec += blockDtSec
         currentBeatPhase = ((stepInBar + (beatAccumSec / eighthSec)) / 8f).coerceIn(0f, 1f)
 
@@ -507,25 +541,74 @@ internal class MusicalComposer {
         beatAccumSec -= eighthSec
 
         if (allowMusic) {
-            triggerMusicalStep(
-                score = score,
-                ensemble = ensemble,
-                soundscape = soundscape,
-                bloomProgress = bloomProgress,
-                pondActivity = pondActivity,
-                subdued = subdued,
-                spawnNote = spawnNote
-            )
+            when (world) {
+                GameWorld.ROCKET_TOYBOX -> triggerRocketToyboxStep(
+                    score = score,
+                    eighthSec = eighthSec,
+                    bloomProgress = bloomProgress,
+                    pondActivity = pondActivity,
+                    subdued = subdued,
+                    spawnNote = spawnNote
+                )
+                GameWorld.RETRO_DAVE -> triggerRetroDaveStep(
+                    score = score,
+                    eighthSec = eighthSec,
+                    bloomProgress = bloomProgress,
+                    pondActivity = pondActivity,
+                    subdued = subdued,
+                    spawnNote = spawnNote
+                )
+                GameWorld.SHADOW_KNIGHT -> triggerShadowKnightStep(
+                    score = score,
+                    eighthSec = eighthSec,
+                    bloomProgress = bloomProgress,
+                    pondActivity = pondActivity,
+                    subdued = subdued,
+                    spawnNote = spawnNote
+                )
+                GameWorld.SPACE_PINBALL -> triggerSpacePinballStep(
+                    score = score,
+                    eighthSec = eighthSec,
+                    bloomProgress = bloomProgress,
+                    pondActivity = pondActivity,
+                    subdued = subdued,
+                    spawnNote = spawnNote
+                )
+                GameWorld.CLASSIC_GARDEN -> triggerClassicGardenStep(
+                    score = score,
+                    ensemble = ensemble,
+                    soundscape = soundscape,
+                    bloomProgress = bloomProgress,
+                    pondActivity = pondActivity,
+                    subdued = subdued,
+                    spawnNote = spawnNote
+                )
+            }
+        }
+
+        // Arcade pop/chiptune/synthwave move 1 bar per chord for punchy momentum;
+        // Dark Knight & Classic Garden breathe 2 bars per chord for epic/meditative sweep.
+        val barsPerChord = when (world) {
+            GameWorld.ROCKET_TOYBOX,
+            GameWorld.RETRO_DAVE,
+            GameWorld.SPACE_PINBALL -> 1
+            GameWorld.SHADOW_KNIGHT,
+            GameWorld.CLASSIC_GARDEN -> 2
         }
 
         stepInBar++
         if (stepInBar >= 8) {
             stepInBar = 0
             barInPhrase++
-            if (barInPhrase >= 2) {
+            if (barInPhrase >= barsPerChord) {
                 barInPhrase = 0
+                phraseCounter++
                 chordIndex = if (isCelebration) 0 else (chordIndex + 1) % score.chords.size
-                motifIndex = (motifIndex + 1 + rng.nextInt(2)) % motifs.size
+                motifIndex = if (world == GameWorld.CLASSIC_GARDEN) {
+                    (motifIndex + 1 + rng.nextInt(2)) % gardenMotifs.size
+                } else {
+                    (chordIndex + (phraseCounter / 4)) % 4
+                }
                 val nextChord = score.chords[chordIndex]
                 currentChord = nextChord
                 pad.transitionToChord(
@@ -538,7 +621,297 @@ internal class MusicalComposer {
         }
     }
 
-    private fun triggerMusicalStep(
+    // ==================== 1. ROCKET TOYBOX: PLAYFUL BOUNCY CARTOON POP ====================
+
+    private fun triggerRocketToyboxStep(
+        score: ThemeScore,
+        eighthSec: Float,
+        bloomProgress: Float,
+        pondActivity: Float,
+        subdued: Float,
+        spawnNote: (InstrumentKind, Float, Float, Float, Float, Float) -> Unit
+    ) {
+        val chord = score.chords[chordIndex]
+        val energy = (1f - subdued * 0.34f).coerceIn(0.45f, 1f)
+
+        // 1. Bouncy oom-pah cartoon bassline (root on 0 & 4, bouncy fifth on 3 & 6)
+        when (stepInBar) {
+            0, 4 -> spawnNote(
+                InstrumentKind.TOY_BASS,
+                chord.bassHz,
+                eighthSec * 1.9f,
+                0.155f * energy,
+                -0.12f,
+                0f
+            )
+            3, 6 -> spawnNote(
+                InstrumentKind.TOY_BASS,
+                (chord.bassHz * 1.5f).coerceAtMost(320f),
+                eighthSec * 1.35f,
+                0.125f * energy,
+                -0.08f,
+                0f
+            )
+        }
+
+        // 2. Cheerful toy-box percussion groove (soft pop kick + snappy wood snare + shaker)
+        if (stepInBar == 0 || stepInBar == 4) {
+            spawnNote(InstrumentKind.PERC_KICK, 106f, 0.19f, 0.14f * energy, 0f, 0f)
+        }
+        if (stepInBar == 2 || stepInBar == 6) {
+            spawnNote(InstrumentKind.PERC_SNARE, 1380f, 0.13f, 0.085f * energy, 0.10f, 0f)
+        }
+        if (stepInBar % 2 == 1) {
+            spawnNote(InstrumentKind.PERC_HAT, 3100f, 0.075f, 0.048f * energy, -0.18f, 0f)
+        }
+
+        // 3. Catchy bright wooden xylophone lead hook!
+        val hook = toyboxHooks[motifIndex % toyboxHooks.size]
+        val slot = hook[stepInBar]
+        if (slot >= 0) {
+            val freq = chord.melodyPalette[slot.coerceIn(0, chord.melodyPalette.lastIndex)] * 1.0f
+            val lift = if ((phraseCounter % 8) >= 4 && slot >= 4) 2f else 1f
+            val pan = ((slot / 6f) - 0.5f) * 0.52f
+            spawnNote(
+                InstrumentKind.TOY_XYLOPHONE,
+                (freq * lift).coerceAtMost(1560f),
+                eighthSec * 1.85f,
+                (0.115f + bloomProgress * 0.024f) * energy,
+                pan,
+                0f
+            )
+        }
+
+        // 4. Playful glockenspiel sparkle counter-accent on off-beats when active
+        if ((stepInBar == 1 || stepInBar == 5) && (bloomProgress > 0.12f || pondActivity > 0.18f || subdued < 0.2f)) {
+            val sparkleHz = chord.melodyPalette[if (stepInBar == 1) 5 else 6] * 2f
+            spawnNote(
+                InstrumentKind.GLASS_CELESTA,
+                sparkleHz.coerceAtMost(1780f),
+                eighthSec * 1.6f,
+                0.052f * energy,
+                if (stepInBar == 1) 0.34f else -0.34f,
+                0.012f
+            )
+        }
+    }
+
+    // ==================== 2. RETRO DAVE: 16-BIT EARLY-2000s DOS CHIPTUNE ====================
+
+    private fun triggerRetroDaveStep(
+        score: ThemeScore,
+        eighthSec: Float,
+        bloomProgress: Float,
+        pondActivity: Float,
+        subdued: Float,
+        spawnNote: (InstrumentKind, Float, Float, Float, Float, Float) -> Unit
+    ) {
+        val chord = score.chords[chordIndex]
+        val energy = (1f - subdued * 0.32f).coerceIn(0.48f, 1f)
+
+        // 1. Driving octave-pumping 8-bit chiptune bass on EVERY eighth note!
+        val bassMult = when (stepInBar) {
+            1, 5 -> 2.0f
+            3, 7 -> 1.5f
+            else -> 1.0f
+        }
+        spawnNote(
+            InstrumentKind.CHIP_BASS,
+            (chord.bassHz * bassMult).coerceAtMost(420f),
+            eighthSec * 0.92f,
+            (if (stepInBar % 2 == 0) 0.135f else 0.105f) * energy,
+            -0.10f,
+            0f
+        )
+
+        // 2. Classic punchy DOS/NES arcade drums (kick 0, 3, 4; crisp noise snare 2, 6; hats on offbeats)
+        if (stepInBar == 0 || stepInBar == 3 || stepInBar == 4) {
+            spawnNote(InstrumentKind.PERC_KICK, 96f, 0.15f, 0.15f * energy, 0f, 0f)
+        }
+        if (stepInBar == 2 || stepInBar == 6) {
+            spawnNote(InstrumentKind.PERC_SNARE, 1850f, 0.14f, 0.105f * energy, 0.08f, 0f)
+        }
+        if (stepInBar == 1 || stepInBar == 5 || stepInBar == 7) {
+            spawnNote(InstrumentKind.PERC_HAT, 3400f, 0.065f, 0.055f * energy, 0.22f, 0f)
+        }
+
+        // 3. Fast 25%-pulse broken-chord arpeggio shimmer (signature chiptune glue!)
+        val arpIdx = when (stepInBar % 4) {
+            0 -> 0
+            1 -> 2
+            2 -> 3
+            else -> 1
+        }
+        val arpFreq = chord.padNotes[arpIdx] * 2f
+        spawnNote(
+            InstrumentKind.CHIP_PULSE,
+            arpFreq.coerceAtMost(1320f),
+            eighthSec * 0.85f,
+            (0.062f + bloomProgress * 0.018f) * energy,
+            if (stepInBar % 2 == 0) -0.34f else 0.34f,
+            0f
+        )
+
+        // 4. Heroic 8-bit square-wave lead melody!
+        val hook = retroDaveHooks[motifIndex % retroDaveHooks.size]
+        val slot = hook[stepInBar]
+        if (slot >= 0) {
+            val leadFreq = chord.melodyPalette[slot.coerceIn(0, chord.melodyPalette.lastIndex)] * 1.0f
+            val octaveBoost = if ((phraseCounter % 8) >= 4) 1.0f else 1.0f
+            spawnNote(
+                InstrumentKind.CHIP_SQUARE,
+                (leadFreq * octaveBoost * 1.0f).coerceAtMost(1400f),
+                eighthSec * 1.45f,
+                (0.110f + pondActivity * 0.018f) * energy,
+                0.14f,
+                0f
+            )
+        }
+    }
+
+    // ==================== 3. DARK KNIGHT: CINEMATIC GOTHAM SUPERHERO SCORE ====================
+
+    private fun triggerShadowKnightStep(
+        score: ThemeScore,
+        eighthSec: Float,
+        bloomProgress: Float,
+        pondActivity: Float,
+        subdued: Float,
+        spawnNote: (InstrumentKind, Float, Float, Float, Float, Float) -> Unit
+    ) {
+        val chord = score.chords[chordIndex]
+        val energy = (1f - subdued * 0.34f).coerceIn(0.45f, 1f)
+
+        // 1. Relentless Hans-Zimmer-style dark string ostinato pulse (accents on 0, 3, 6!)
+        val isAccent = stepInBar == 0 || stepInBar == 3 || stepInBar == 6
+        val ostinatoFreq = when {
+            stepInBar == 6 -> chord.padNotes[1]
+            stepInBar == 3 -> chord.padNotes[2] * 0.5f
+            else -> chord.bassHz
+        }.coerceAtLeast(104f)
+        spawnNote(
+            InstrumentKind.DARK_STRINGS,
+            ostinatoFreq,
+            eighthSec * (if (isAccent) 1.35f else 0.95f),
+            (if (isAccent) 0.135f else 0.088f) * energy,
+            if (stepInBar % 2 == 0) -0.24f else 0.24f,
+            0f
+        )
+
+        // 2. Deep booming Gotham cinema war-drums / timpani
+        if (stepInBar == 0 || (barInPhrase == 0 && stepInBar == 3) || (barInPhrase == 1 && (stepInBar == 4 || stepInBar == 6 || stepInBar == 7))) {
+            val drumGain = if (stepInBar == 0) 0.185f else 0.135f
+            spawnNote(
+                InstrumentKind.PERC_KICK,
+                if (stepInBar == 7) 92f else 76f,
+                0.34f,
+                drumGain * energy,
+                if (stepInBar == 6) -0.25f else if (stepInBar == 7) 0.25f else 0f,
+                0f
+            )
+        }
+        // Subtle dark metallic snare rim on bar 1 beat 3 for tension
+        if (barInPhrase == 1 && stepInBar == 4) {
+            spawnNote(InstrumentKind.PERC_SNARE, 980f, 0.18f, 0.075f * energy, -0.14f, 0f)
+        }
+
+        // 3. Majestic brooding Hero French Horn / Cinema Brass theme!
+        val call = shadowKnightBrassCalls[chordIndex % shadowKnightBrassCalls.size]
+        val slot = if (barInPhrase == 0) call[stepInBar] else if (stepInBar == 0) call[0] else -1
+        if (slot >= 0) {
+            // Keep strictly in-key in the heroic middle-low horn register
+            val pureBrassHz = chord.melodyPalette[slot.coerceIn(0, chord.melodyPalette.lastIndex)] *
+                if (barInPhrase == 1) 0.5f else 1.0f
+            spawnNote(
+                InstrumentKind.HERO_BRASS,
+                pureBrassHz.coerceAtLeast(130f),
+                eighthSec * (if (barInPhrase == 1) 5.5f else 3.4f),
+                (0.145f + bloomProgress * 0.028f) * energy,
+                if (barInPhrase == 0) 0.18f else -0.18f,
+                0f
+            )
+        }
+
+        // 4. Eerie nocturnal Gotham clocktower chime on bar 1 beat 1
+        if (barInPhrase == 1 && stepInBar == 0 && (bloomProgress > 0.1f || pondActivity > 0.15f || subdued < 0.2f)) {
+            spawnNote(
+                InstrumentKind.GLASS_CELESTA,
+                chord.melodyPalette[5],
+                2.2f,
+                0.068f * energy,
+                0.36f,
+                0.02f
+            )
+        }
+    }
+
+    // ==================== 4. SPACE PINBALL: 80s OUTRUN COSMIC SYNTHWAVE ====================
+
+    private fun triggerSpacePinballStep(
+        score: ThemeScore,
+        eighthSec: Float,
+        bloomProgress: Float,
+        pondActivity: Float,
+        subdued: Float,
+        spawnNote: (InstrumentKind, Float, Float, Float, Float, Float) -> Unit
+    ) {
+        val chord = score.chords[chordIndex]
+        val energy = (1f - subdued * 0.32f).coerceIn(0.48f, 1f)
+
+        // 1. Rolling 80s analog Outrun Moog synthwave bassline on every eighth note!
+        val bassOct = if (stepInBar % 2 == 1) 2.0f else 1.0f
+        spawnNote(
+            InstrumentKind.SYNTH_BASS,
+            (chord.bassHz * bassOct).coerceAtMost(420f),
+            eighthSec * 1.05f,
+            (if (stepInBar % 2 == 0) 0.14f else 0.105f) * energy,
+            -0.08f,
+            0f
+        )
+
+        // 2. Driving neon four-on-the-floor kick + 80s snare + shimmering offbeat hi-hats
+        if (stepInBar % 2 == 0) {
+            spawnNote(InstrumentKind.PERC_KICK, 90f, 0.20f, 0.145f * energy, 0f, 0f)
+        }
+        if (stepInBar == 2 || stepInBar == 6) {
+            spawnNote(InstrumentKind.PERC_SNARE, 1650f, 0.17f, 0.105f * energy, 0.06f, 0f)
+        }
+        if (stepInBar % 2 == 1) {
+            spawnNote(InstrumentKind.PERC_HAT, 3550f, 0.075f, 0.055f * energy, -0.22f, 0f)
+        }
+
+        // 3. Sparkling cosmic stereo arpeggiator cascading across every eighth note!
+        val arpSlot = spacePinballArpPattern[stepInBar]
+        val arpHz = chord.melodyPalette[arpSlot]
+        val arpPan = ((stepInBar % 4) - 1.5f) * 0.28f
+        spawnNote(
+            InstrumentKind.COSMIC_ARP,
+            arpHz,
+            eighthSec * 1.25f,
+            (0.075f + bloomProgress * 0.022f) * energy,
+            arpPan,
+            0f
+        )
+
+        // 4. Lush soaring retro polysynth lead melody!
+        val hook = spacePinballHooks[motifIndex % spacePinballHooks.size]
+        val slot = hook[stepInBar]
+        if (slot >= 0) {
+            val leadHz = chord.melodyPalette[slot.coerceIn(0, chord.melodyPalette.lastIndex)]
+            spawnNote(
+                InstrumentKind.SYNTH_LEAD,
+                leadHz,
+                eighthSec * 2.4f,
+                (0.112f + pondActivity * 0.020f) * energy,
+                0.22f,
+                0f
+            )
+        }
+    }
+
+    // ==================== 5. CLASSIC GARDEN: ORIGINAL TRANQUIL HARMONIC SANCTUARY ====================
+
+    private fun triggerClassicGardenStep(
         score: ThemeScore,
         ensemble: AcousticEnsemble,
         soundscape: SoundscapeStyle,
@@ -550,7 +923,6 @@ internal class MusicalComposer {
         val chord = score.chords[chordIndex]
         val energy = (1f - subdued * 0.58f).coerceIn(0.25f, 1f)
 
-        // Choose lead & accompaniment instruments from AcousticEnsemble + SoundscapeStyle
         val leadInstrument = when (ensemble) {
             AcousticEnsemble.FELT_PIANO -> InstrumentKind.FELT_PIANO
             AcousticEnsemble.WATER_HARP -> InstrumentKind.KOTO_HARP
@@ -574,15 +946,7 @@ internal class MusicalComposer {
             } else {
                 InstrumentKind.FELT_PIANO
             }
-            spawnNote(
-                bassInst,
-                chord.bassHz,
-                3.6f,
-                0.155f * energy,
-                -0.18f,
-                0f
-            )
-            // Soft rolled chord inner voice (adds human pianist warmth!)
+            spawnNote(bassInst, chord.bassHz, 3.6f, 0.155f * energy, -0.18f, 0f)
             spawnNote(
                 leadInstrument,
                 chord.padNotes[2],
@@ -593,16 +957,14 @@ internal class MusicalComposer {
             )
         }
 
-        // 2. Bar 0: Lyrical Question Motif (curated consonant phrase, subtle human rubato timing)
+        // 2. Bar 0: Lyrical Question Motif
         if (barInPhrase == 0) {
-            val motif = motifs[motifIndex]
+            val motif = gardenMotifs[motifIndex % gardenMotifs.size]
             val noteSlot = motif[stepInBar]
             if (noteSlot >= 0) {
-                // Keep phrasing gentle and breathing when subdued (menus/paused)
                 val playChance = if (subdued > 0.5f) 0.55f else 0.92f
                 if (rng.nextFloat() < playChance) {
                     val freq = chord.melodyPalette[noteSlot.coerceIn(0, chord.melodyPalette.lastIndex)]
-                    // Natural piano stereo spread: lower notes slightly left, higher slightly right
                     val stereoSpread = ((noteSlot / 6f) - 0.5f) * 0.58f
                     val humanDelay = rng.nextFloat() * 0.024f
                     val velocity = (0.095f + bloomProgress * 0.030f + pondActivity * 0.020f + rng.nextFloat() * 0.018f) * energy
@@ -618,7 +980,6 @@ internal class MusicalComposer {
 
         // 3. Bar 1: Gentle Breathing Space + Delicate Companion Answer / Shimmer
         if (barInPhrase == 1) {
-            // Soft mid-bar harmonic pulse on step 0 or 4
             if (stepInBar == 0 && subdued < 0.6f) {
                 val midFreq = chord.padNotes[1] * 2f
                 spawnNote(

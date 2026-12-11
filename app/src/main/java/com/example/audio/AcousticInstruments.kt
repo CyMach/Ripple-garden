@@ -15,6 +15,7 @@ import kotlin.math.exp
  * - SOFT_UI_TAP: Barely-there warm wooden tap
  */
 internal enum class InstrumentKind {
+    // Original Classic Garden instruments (preserved identically)
     FELT_PIANO,
     KOTO_HARP,
     SINGING_BOWL,
@@ -22,7 +23,30 @@ internal enum class InstrumentKind {
     GLASS_CELESTA,
     WATER_DROPLET,
     WATER_BRUSH,
-    SOFT_UI_TAP
+    SOFT_UI_TAP,
+
+    // Rocket Toybox (playful kid + adult toy-pool adventure)
+    TOY_XYLOPHONE,
+    TOY_BASS,
+
+    // Retro Dave (early-2000s DOS / 16-bit chiptune arcade)
+    CHIP_SQUARE,
+    CHIP_PULSE,
+    CHIP_BASS,
+
+    // Dark Knight (cinematic nocturnal Gotham orchestral)
+    HERO_BRASS,
+    DARK_STRINGS,
+
+    // Space Pinball (80s Outrun synthwave & cosmic neon arcade)
+    SYNTH_LEAD,
+    COSMIC_ARP,
+    SYNTH_BASS,
+
+    // Multi-genre rhythmic percussion (kick/timpani, snare/pop, shaker/hat)
+    PERC_KICK,
+    PERC_SNARE,
+    PERC_HAT
 }
 
 /**
@@ -93,9 +117,9 @@ internal class AcousticVoice {
         serial: Long
     ) {
         val freqToInc = AudioDspPrimitives.TABLE_SIZE_DOUBLE / sampleRate
-        val safeDur = durationSec.coerceIn(0.06f, 4.8f)
+        val safeDur = durationSec.coerceIn(0.05f, 4.8f)
         val totalSamp = (safeDur * sampleRate).toInt().coerceAtLeast(1024)
-        val safeFreq = freqHz.coerceIn(98f, 2800f)
+        val safeFreq = freqHz.coerceIn(68f, 3200f)
         val clampedPan = pan.coerceIn(-0.78f, 0.78f)
 
         // Smooth equal-power-style stereo panning
@@ -254,6 +278,205 @@ internal class AcousticVoice {
                 lpDecay = exp(-8.0 / totalSamp).toFloat()
                 reverbSend = 0.08f
             }
+
+            // ==================== ROCKET TOYBOX ====================
+            InstrumentKind.TOY_XYLOPHONE -> {
+                // Bright, cheerful wooden xylophone + glockenspiel shimmer
+                val atkSamp = (sampleRate * 0.006f).coerceAtLeast(240f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 2.0).coerceAtMost(2600.0) * freqToInc
+                decayMain = exp(-5.2 / totalSamp).toFloat()
+                decayOver = exp(-10.5 / totalSamp).toFloat()
+                decayTransient = exp(-42.0 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 4.2f / sampleRate * 2f * PI.toFloat()).coerceIn(0.14f, 0.38f)
+                lpCutoffEnd = (safeFreq * 1.6f / sampleRate * 2f * PI.toFloat()).coerceIn(0.05f, 0.20f)
+                lpDecay = exp(-6.8 / totalSamp).toFloat()
+                reverbSend = 0.24f
+            }
+
+            InstrumentKind.TOY_BASS -> {
+                // Bouncy cartoon plucky bass (round, punchy, fun!)
+                val atkSamp = (sampleRate * 0.006f).coerceAtLeast(220f)
+                attackStep = 1f / atkSamp
+                curFreq = (safeFreq * 1.09f).coerceAtMost(600f)
+                targetFreq = safeFreq
+                hasPitchInflection = true
+                val glideSamples = (sampleRate * 0.022f).coerceAtLeast(450f)
+                freqGlideCoeff = (1.0 - exp(-4.2 / glideSamples)).toFloat()
+                phaseInc1 = curFreq * freqToInc
+                phaseInc2 = (safeFreq * 2.0).coerceAtMost(1400.0) * freqToInc
+                decayMain = exp(-4.4 / totalSamp).toFloat()
+                decayOver = exp(-11.0 / totalSamp).toFloat()
+                lpCutoffStart = 0.26f
+                lpCutoffEnd = 0.075f
+                lpDecay = exp(-7.0 / totalSamp).toFloat()
+                reverbSend = 0.12f
+            }
+
+            // ==================== RETRO DAVE (CHIPTUNE) ====================
+            InstrumentKind.CHIP_SQUARE -> {
+                // Authentic early-2000s / 16-bit DOS square lead with crisp retro vibrato-detune
+                val atkSamp = (sampleRate * 0.006f).coerceAtLeast(220f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 1.0032) * freqToInc
+                decayMain = exp(-2.2 / totalSamp).toFloat()
+                decayOver = exp(-4.5 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 4.6f / sampleRate * 2f * PI.toFloat()).coerceIn(0.16f, 0.36f)
+                lpCutoffEnd = (safeFreq * 2.4f / sampleRate * 2f * PI.toFloat()).coerceIn(0.10f, 0.28f)
+                lpDecay = exp(-2.6 / totalSamp).toFloat()
+                reverbSend = 0.14f
+            }
+
+            InstrumentKind.CHIP_PULSE -> {
+                // Tight 25%-duty retro arcade pulse pluck for fast broken-chord arpeggios
+                val atkSamp = (sampleRate * 0.006f).coerceAtLeast(220f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 2.0).coerceAtMost(2400.0) * freqToInc
+                decayMain = exp(-4.8 / totalSamp).toFloat()
+                decayOver = exp(-8.5 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 4.4f / sampleRate * 2f * PI.toFloat()).coerceIn(0.16f, 0.36f)
+                lpCutoffEnd = (safeFreq * 2.0f / sampleRate * 2f * PI.toFloat()).coerceIn(0.08f, 0.24f)
+                lpDecay = exp(-5.0 / totalSamp).toFloat()
+                reverbSend = 0.12f
+            }
+
+            InstrumentKind.CHIP_BASS -> {
+                // Punchy driving retro arcade octave-pumping bassline
+                val atkSamp = (sampleRate * 0.0055f).coerceAtLeast(200f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 2.0).coerceAtMost(1600.0) * freqToInc
+                decayMain = exp(-3.4 / totalSamp).toFloat()
+                decayOver = exp(-7.5 / totalSamp).toFloat()
+                lpCutoffStart = 0.26f
+                lpCutoffEnd = 0.095f
+                lpDecay = exp(-4.5 / totalSamp).toFloat()
+                reverbSend = 0.08f
+            }
+
+            // ==================== DARK KNIGHT (CINEMATIC GOTHAM) ====================
+            InstrumentKind.HERO_BRASS -> {
+                // Majestic, brooding French horn / superhero cinema brass swell
+                val atkSamp = (sampleRate * 0.045f).coerceAtLeast(1200f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                // Rich orchestral horn unison detuning (+3.5 cents)
+                phaseInc2 = (safeFreq * 1.0020) * freqToInc
+                decayMain = exp(-1.8 / totalSamp).toFloat()
+                decayOver = exp(-3.0 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 4.2f / sampleRate * 2f * PI.toFloat()).coerceIn(0.14f, 0.38f)
+                lpCutoffEnd = (safeFreq * 1.8f / sampleRate * 2f * PI.toFloat()).coerceIn(0.06f, 0.22f)
+                lpDecay = exp(-2.2 / totalSamp).toFloat()
+                reverbSend = 0.52f
+            }
+
+            InstrumentKind.DARK_STRINGS -> {
+                // Tight rhythmic cello / viola marcato ostinato (classic action thriller pulse!)
+                val atkSamp = (sampleRate * 0.012f).coerceAtLeast(360f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 0.9982) * freqToInc
+                decayMain = exp(-4.8 / totalSamp).toFloat()
+                decayOver = exp(-7.8 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 3.8f / sampleRate * 2f * PI.toFloat()).coerceIn(0.12f, 0.36f)
+                lpCutoffEnd = (safeFreq * 1.5f / sampleRate * 2f * PI.toFloat()).coerceIn(0.05f, 0.18f)
+                lpDecay = exp(-5.4 / totalSamp).toFloat()
+                reverbSend = 0.36f
+            }
+
+            // ==================== SPACE PINBALL (80s SYNTHWAVE) ====================
+            InstrumentKind.SYNTH_LEAD -> {
+                // Lush detuned Outrun analog polysynth lead
+                val atkSamp = (sampleRate * 0.010f).coerceAtLeast(300f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 1.0046) * freqToInc
+                decayMain = exp(-2.5 / totalSamp).toFloat()
+                decayOver = exp(-5.2 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 4.4f / sampleRate * 2f * PI.toFloat()).coerceIn(0.16f, 0.38f)
+                lpCutoffEnd = (safeFreq * 1.8f / sampleRate * 2f * PI.toFloat()).coerceIn(0.07f, 0.22f)
+                lpDecay = exp(-3.6 / totalSamp).toFloat()
+                reverbSend = 0.44f
+            }
+
+            InstrumentKind.COSMIC_ARP -> {
+                // Sparkling neon arcade FM-bell / crystal synth arpeggiator
+                val atkSamp = (sampleRate * 0.006f).coerceAtLeast(220f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 2.0).coerceAtMost(2400.0) * freqToInc
+                decayMain = exp(-5.0 / totalSamp).toFloat()
+                decayOver = exp(-10.0 / totalSamp).toFloat()
+                lpCutoffStart = (safeFreq * 4.4f / sampleRate * 2f * PI.toFloat()).coerceIn(0.16f, 0.38f)
+                lpCutoffEnd = (safeFreq * 1.7f / sampleRate * 2f * PI.toFloat()).coerceIn(0.06f, 0.22f)
+                lpDecay = exp(-6.2 / totalSamp).toFloat()
+                reverbSend = 0.38f
+            }
+
+            InstrumentKind.SYNTH_BASS -> {
+                // Rolling punchy 80s analog Moog-style synthwave bass
+                val atkSamp = (sampleRate * 0.0055f).coerceAtLeast(210f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq * freqToInc
+                phaseInc2 = (safeFreq * 1.0028) * freqToInc
+                decayMain = exp(-4.2 / totalSamp).toFloat()
+                decayOver = exp(-8.8 / totalSamp).toFloat()
+                lpCutoffStart = 0.28f
+                lpCutoffEnd = 0.09f
+                lpDecay = exp(-6.4 / totalSamp).toFloat()
+                reverbSend = 0.14f
+            }
+
+            // ==================== PERCUSSION (ZERO-CLICK STUDIO DRUMS) ====================
+            InstrumentKind.PERC_KICK -> {
+                // Warm punchy kick / cinema taiko drum (smooth 4.5ms attack + musical pitch drop)
+                val atkSamp = (sampleRate * 0.0045f).coerceAtLeast(180f)
+                attackStep = 1f / atkSamp
+                curFreq = (safeFreq * 2.15f).coerceAtMost(340f)
+                targetFreq = safeFreq.coerceIn(68f, 140f)
+                hasPitchInflection = true
+                val glideSamples = (sampleRate * 0.042f).coerceAtLeast(900f)
+                freqGlideCoeff = (1.0 - exp(-4.6 / glideSamples)).toFloat()
+                phaseInc1 = curFreq * freqToInc
+                phaseInc2 = (targetFreq * 1.5) * freqToInc
+                decayMain = exp(-5.6 / totalSamp).toFloat()
+                decayOver = exp(-14.0 / totalSamp).toFloat()
+                lpCutoffStart = 0.24f
+                lpCutoffEnd = 0.08f
+                lpDecay = exp(-6.5 / totalSamp).toFloat()
+                reverbSend = 0.18f
+            }
+
+            InstrumentKind.PERC_SNARE -> {
+                // Crisp musical snare / retro arcade clap (bandpass noise + woody body tone)
+                val atkSamp = (sampleRate * 0.005f).coerceAtLeast(190f)
+                attackStep = 1f / atkSamp
+                phaseInc1 = safeFreq.coerceIn(150f, 340f) * freqToInc
+                decayMain = exp(-6.8 / totalSamp).toFloat()
+                decayOver = exp(-12.5 / totalSamp).toFloat()
+                brushFreqCoeff = (safeFreq.coerceIn(850f, 1950f) * 2f * PI.toFloat() / sampleRate).coerceIn(0.08f, 0.26f)
+                brushDamp = 0.95f
+                lpCutoffStart = 0.42f
+                lpCutoffEnd = 0.16f
+                lpDecay = exp(-7.5 / totalSamp).toFloat()
+                reverbSend = 0.22f
+            }
+
+            InstrumentKind.PERC_HAT -> {
+                // Light crisp hi-hat / toy shaker (never harsh, silky upper bandpass)
+                val atkSamp = (sampleRate * 0.005f).coerceAtLeast(190f)
+                attackStep = 1f / atkSamp
+                decayMain = exp(-9.2 / totalSamp).toFloat()
+                brushFreqCoeff = (safeFreq.coerceIn(1900f, 3100f) * 2f * PI.toFloat() / sampleRate).coerceIn(0.16f, 0.30f)
+                brushDamp = 0.92f
+                lpCutoffStart = 0.44f
+                lpCutoffEnd = 0.18f
+                lpDecay = exp(-9.0 / totalSamp).toFloat()
+                reverbSend = 0.14f
+            }
         }
 
         this.active = true
@@ -377,6 +600,148 @@ internal class AcousticVoice {
                     AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.15f * envOver
                 applyDynamicLp(body)
             }
+
+            InstrumentKind.TOY_XYLOPHONE -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                envTransient *= decayTransient
+                val mallet = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_TOY_MALLET, phase1) * 0.74f * envMain +
+                    AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.26f * envOver
+                val pop = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.16f * envTransient
+                applyDynamicLp(mallet + pop)
+            }
+
+            InstrumentKind.TOY_BASS -> {
+                if (hasPitchInflection) {
+                    curFreq += (targetFreq - curFreq) * freqGlideCoeff
+                    phaseInc1 = curFreq * (AudioDspPrimitives.TABLE_SIZE_DOUBLE / sampleRate)
+                }
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val body = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_BAMBOO_WOOD, phase1) * 0.78f * envMain +
+                    AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.22f * envOver
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.CHIP_SQUARE -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val body = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_CHIP_SQUARE, phase1) * 0.72f * envMain +
+                    AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_CHIP_PULSE, phase2) * 0.28f * envMain
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.CHIP_PULSE -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val body = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_CHIP_PULSE, phase1) * 0.80f * envMain +
+                    AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.20f * envOver
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.CHIP_BASS -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val body = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_CHIP_SQUARE, phase1) * 0.62f * envMain +
+                    AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase1) * 0.26f * envMain +
+                    AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_CHIP_PULSE, phase2) * 0.12f * envOver
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.HERO_BRASS -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val horn1 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_HERO_BRASS, phase1)
+                val horn2 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SYNTH_SAW, phase2)
+                val body = (horn1 * 0.68f + horn2 * 0.32f) * envMain
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.DARK_STRINGS -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val s1 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SYNTH_SAW, phase1)
+                val s2 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_WARM_PAD, phase2)
+                val body = (s1 * 0.60f + s2 * 0.40f) * envMain
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.SYNTH_LEAD -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val s1 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SYNTH_SAW, phase1)
+                val s2 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SYNTH_SAW, phase2)
+                val body = (s1 * 0.56f + s2 * 0.44f) * envMain
+                applyDynamicLp(body)
+            }
+
+            InstrumentKind.COSMIC_ARP -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val s1 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_CHIP_PULSE, phase1) * 0.72f * envMain
+                val s2 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.28f * envOver
+                applyDynamicLp(s1 + s2)
+            }
+
+            InstrumentKind.SYNTH_BASS -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val s1 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SYNTH_SAW, phase1) * 0.58f * envMain
+                val s2 = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase2) * 0.42f * envMain
+                applyDynamicLp(s1 + s2)
+            }
+
+            InstrumentKind.PERC_KICK -> {
+                if (hasPitchInflection) {
+                    curFreq += (targetFreq - curFreq) * freqGlideCoeff
+                    phaseInc1 = curFreq * (AudioDspPrimitives.TABLE_SIZE_DOUBLE / sampleRate)
+                }
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                phase2 = AudioDspPrimitives.advancePhase(phase2, phaseInc2)
+                envMain *= decayMain
+                envOver *= decayOver
+                val sub = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase1) * 0.86f * envMain
+                val punch = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_BAMBOO_WOOD, phase2) * 0.14f * envOver
+                applyDynamicLp(sub + punch)
+            }
+
+            InstrumentKind.PERC_SNARE -> {
+                phase1 = AudioDspPrimitives.advancePhase(phase1, phaseInc1)
+                envMain *= decayMain
+                envOver *= decayOver
+                val n = noiseRng.nextBipolar()
+                brushFilter.process(n, brushFreqCoeff, brushDamp)
+                val snap = brushFilter.bp * 0.78f * envMain
+                val tone = AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, phase1) * 0.34f * envOver
+                applyDynamicLp(snap + tone)
+            }
+
+            InstrumentKind.PERC_HAT -> {
+                envMain *= decayMain
+                val n = noiseRng.nextBipolar()
+                brushFilter.process(n, brushFreqCoeff, brushDamp)
+                applyDynamicLp(brushFilter.bp * 0.68f * envMain)
+            }
         }
 
         // Smooth squared attack curve (zero corner derivative at t=0!)
@@ -466,7 +831,8 @@ internal class CrossfadingBreathPad(private val sampleRate: Int) {
         gain: Float,
         bloomProgress: Float,
         pondActivity: Float,
-        subdued: Float
+        subdued: Float,
+        timbreMode: Int = 0
     ) {
         if (gain <= 0.0001f) {
             outL = 0f
@@ -481,26 +847,37 @@ internal class CrossfadingBreathPad(private val sampleRate: Int) {
         breathePhase = AudioDspPrimitives.advancePhase(breathePhase, breatheInc)
         val breathe = 0.78f + 0.22f * AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, breathePhase)
 
+        val table = when (timbreMode) {
+            1 -> AudioDspPrimitives.WAVE_HERO_BRASS    // Dark Knight gothic orchestral bed
+            2 -> AudioDspPrimitives.WAVE_SYNTH_SAW     // Space Pinball warm analog synth pad
+            else -> AudioDspPrimitives.WAVE_WARM_PAD   // Classic Garden / Toybox velvet pad
+        }
+
         var sumL = 0f
         var sumR = 0f
 
         if (slotA.gain > 0.0005f) {
             val w = smoothCurve(slotA.gain)
-            renderSlot(slotA, w, bloomProgress, subdued)
+            renderSlot(slotA, w, bloomProgress, subdued, table)
             sumL += slotOutL
             sumR += slotOutR
         }
         if (slotB.gain > 0.0005f) {
             val w = smoothCurve(slotB.gain)
-            renderSlot(slotB, w, bloomProgress, subdued)
+            renderSlot(slotB, w, bloomProgress, subdued, table)
             sumL += slotOutL
             sumR += slotOutR
         }
 
-        // Warm breathing low-pass filter opens gracefully as flowers bloom and pond comes alive
-        val cutoffHz = (460f + bloomProgress * 360f + pondActivity * 190f - subdued * 160f)
-            .coerceIn(290f, 1150f)
-        val fCoeff = (cutoffHz * twoPiOverSr).coerceIn(0.02f, 0.28f)
+        // World-shaped filter warmth (darker brooding in Gotham, brighter silk in Space Pinball)
+        val baseCutoff = when (timbreMode) {
+            1 -> 340f
+            2 -> 640f
+            else -> 460f
+        }
+        val cutoffHz = (baseCutoff + bloomProgress * 340f + pondActivity * 190f - subdued * 140f)
+            .coerceIn(240f, 1450f)
+        val fCoeff = (cutoffHz * twoPiOverSr).coerceIn(0.02f, 0.30f)
         filterL.process(sumL, fCoeff, 1.35f)
         filterR.process(sumR, fCoeff, 1.35f)
 
@@ -512,7 +889,7 @@ internal class CrossfadingBreathPad(private val sampleRate: Int) {
     private var slotOutL = 0f
     private var slotOutR = 0f
 
-    private fun renderSlot(slot: ChordSlot, weight: Float, bloom: Float, subdued: Float) {
+    private fun renderSlot(slot: ChordSlot, weight: Float, bloom: Float, subdued: Float, tbl: FloatArray) {
         slot.phases[0] = AudioDspPrimitives.advancePhase(slot.phases[0], slot.freqs[0] * freqToInc)
         slot.phases[1] = AudioDspPrimitives.advancePhase(slot.phases[1], slot.freqs[1] * freqToInc)
         slot.phases[2] = AudioDspPrimitives.advancePhase(slot.phases[2], slot.freqs[2] * freqToInc)
@@ -520,7 +897,6 @@ internal class CrossfadingBreathPad(private val sampleRate: Int) {
         // Subtle lush stereo ensemble detune on voice 1 (+2.2 cents)
         slot.phases[4] = AudioDspPrimitives.advancePhase(slot.phases[4], (slot.freqs[1] * 1.0013) * freqToInc)
 
-        val tbl = AudioDspPrimitives.WAVE_WARM_PAD
         val v0 = AudioDspPrimitives.sampleTable(tbl, slot.phases[0])
         val v1L = AudioDspPrimitives.sampleTable(tbl, slot.phases[1])
         val v1R = AudioDspPrimitives.sampleTable(tbl, slot.phases[4])

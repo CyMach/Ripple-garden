@@ -7,6 +7,7 @@ import com.example.audio.PondAudioEngine
 import com.example.audio.SilkHallReverb
 import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
+import com.example.model.GameWorld
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
@@ -173,5 +174,89 @@ class PondAudioEngineTest {
         assertTrue("Step click/pop detected! maxDelta=$maxDelta", maxDelta < 4800)
         assertTrue("DC offset drift detected! meanL=$meanL meanR=$meanR", meanL < 140.0 && meanR < 140.0)
         assertTrue("Expected wide stereo soundstage, avgStereoDiff=$avgStereoDiff", avgStereoDiff > 40.0)
+    }
+
+    @Test
+    fun allGameWorldsProduceDistinctCleanSoundtracksAndSmoothWorldTransitions() {
+        val baseSettings = UserSettings(
+            audioMode = AudioMode.MUSIC_AND_EFFECTS,
+            musicVolume = 0.85f,
+            sfxVolume = 0.90f,
+            ambientVolume = 0.75f
+        )
+
+        val signatures = mutableMapOf<GameWorld, Long>()
+
+        for (world in GameWorld.entries) {
+            val engine = PondAudioEngine(context = null, overrideSampleRate = 48000)
+            val renderer = engine.createRendererForTest()
+            val frames = renderer.frameCount
+            val pcm = ShortArray(frames * 2)
+            val ctx = MusicContext(
+                theme = PondTheme.TWILIGHT,
+                gameWorld = world,
+                bloomProgress = 0.5f,
+                pondActivity = 0.5f,
+                isSubdued = false
+            )
+            var prevL = 0
+            var prevR = 0
+            var maxAbs = 0
+            var maxDelta = 0
+            var weightedHash = 0L
+
+            repeat(35) { chunkIdx ->
+                renderer.renderChunk(pcm, baseSettings.copy(gameWorld = world), ctx, shouldSilence = false)
+                for (f in 0 until frames) {
+                    val l = pcm[f * 2].toInt()
+                    val r = pcm[f * 2 + 1].toInt()
+                    val peak = maxOf(abs(l), abs(r))
+                    if (peak > maxAbs) maxAbs = peak
+                    val delta = maxOf(abs(l - prevL), abs(r - prevR))
+                    if (delta > maxDelta) maxDelta = delta
+                    if (chunkIdx in 5..30 && f % 64 == 0) {
+                        weightedHash = weightedHash * 31L + (l / 32) + (r / 32) * 7L
+                    }
+                    prevL = l
+                    prevR = r
+                }
+            }
+
+            assertTrue("World $world too quiet: maxAbs=$maxAbs", maxAbs > 2000)
+            assertTrue("World $world clipped: maxAbs=$maxAbs", maxAbs < 30600)
+            assertTrue("World $world click/pop detected: maxDelta=$maxDelta", maxDelta < 4800)
+            signatures[world] = weightedHash
+        }
+
+        // All 5 worlds must render genuinely distinct waveforms
+        assertEquals(
+            "Expected all 5 GameWorlds to produce distinct soundtracks: $signatures",
+            GameWorld.entries.size,
+            signatures.values.toSet().size
+        )
+
+        // Rapid live switching across all 5 worlds on a single streaming renderer must remain click-free!
+        val switchEngine = PondAudioEngine(context = null, overrideSampleRate = 48000)
+        val switchRenderer = switchEngine.createRendererForTest()
+        val frames = switchRenderer.frameCount
+        val pcm = ShortArray(frames * 2)
+        var prevL = 0
+        var prevR = 0
+        var maxSwitchDelta = 0
+        for (world in GameWorld.entries) {
+            val ctx = MusicContext(theme = PondTheme.TWILIGHT, gameWorld = world, bloomProgress = 0.4f)
+            repeat(18) {
+                switchRenderer.renderChunk(pcm, baseSettings.copy(gameWorld = world), ctx, shouldSilence = false)
+                for (f in 0 until frames) {
+                    val l = pcm[f * 2].toInt()
+                    val r = pcm[f * 2 + 1].toInt()
+                    val delta = maxOf(abs(l - prevL), abs(r - prevR))
+                    if (delta > maxSwitchDelta) maxSwitchDelta = delta
+                    prevL = l
+                    prevR = r
+                }
+            }
+        }
+        assertTrue("Click detected during live world switching: maxSwitchDelta=$maxSwitchDelta", maxSwitchDelta < 4800)
     }
 }

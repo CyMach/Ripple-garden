@@ -159,6 +159,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     val theme = if (state.screen == AppScreen.HOME) settings.preferredTheme else state.activeTheme
                     state.copy(settings = settings, activeTheme = theme)
                 }
+                syncMusicContext()
             }
         }
 
@@ -232,7 +233,9 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     private fun syncMusicContext() {
         val state = _uiState.value
-        val isSubdued = !state.showSoundSanctuary && (state.screen != AppScreen.GAME || state.isPaused)
+        val isSubdued = !state.showSoundSanctuary &&
+            state.screen != AppScreen.WORLDS &&
+            (state.screen != AppScreen.GAME || state.isPaused)
         audioEngine.updateMusicContext(
             MusicContext(
                 theme = state.activeTheme,
@@ -465,11 +468,11 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun selectGameWorld(world: GameWorld) {
-        audioEngine.playUiTap()
         val updatedSettings = _uiState.value.settings.copy(gameWorld = world)
         audioEngine.updateSettings(updatedSettings)
         _uiState.update { it.copy(settings = updatedSettings) }
         syncMusicContext()
+        audioEngine.playWorldThemePreview(world)
         viewModelScope.launch {
             repository.updateSettings { it.copy(gameWorld = world) }
         }

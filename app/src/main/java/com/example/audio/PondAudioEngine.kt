@@ -146,6 +146,7 @@ class PondAudioEngine(
         private var curMusicVoiceScale = 0f
         private var curSfxScale = 0f
         private var curFocusDuck = 1f
+        private var curPolyScale = 1f
 
         var masterFade = 0f
             private set
@@ -162,6 +163,7 @@ class PondAudioEngine(
 
         // Subtle automatic rain sparkle timer for Spring Rain soundscape
         private var springRainTimer = 2.8f
+        private var lastRenderedWorld: GameWorld? = null
 
         var lastChunkPulse: Float = 0f
             private set
@@ -253,19 +255,61 @@ class PondAudioEngine(
             val allowSfx = settings.audioMode == AudioMode.MUSIC_AND_EFFECTS && settings.sfxVolume > 0.01f
             val allowAmbient = settings.audioMode != AudioMode.SILENT && settings.ambientVolume > 0.01f
 
+            // Smoothly fade out lingering music notes from the previous world on instant world switch!
+            if (lastRenderedWorld != null && lastRenderedWorld != ctx.gameWorld) {
+                for (v in voices) {
+                    if (v.active && v.isMusicLayer) {
+                        v.releasing = true
+                    }
+                }
+            }
+            lastRenderedWorld = ctx.gameWorld
+
+            // World-tailored ambience, pad balance, and acoustic space (Classic Garden preserved 100%)
+            val worldAmbientMult = when (ctx.gameWorld) {
+                GameWorld.CLASSIC_GARDEN -> 1.00f
+                GameWorld.ROCKET_TOYBOX -> 0.25f
+                GameWorld.RETRO_DAVE -> 0.00f
+                GameWorld.SHADOW_KNIGHT -> 0.80f
+                GameWorld.SPACE_PINBALL -> 0.28f
+            }
+            val worldPadMult = when (ctx.gameWorld) {
+                GameWorld.CLASSIC_GARDEN -> 1.00f
+                GameWorld.ROCKET_TOYBOX -> 0.55f
+                GameWorld.RETRO_DAVE -> 0.22f
+                GameWorld.SHADOW_KNIGHT -> 1.05f
+                GameWorld.SPACE_PINBALL -> 0.68f
+            }
+            val padTimbreMode = when (ctx.gameWorld) {
+                GameWorld.SHADOW_KNIGHT -> 1
+                GameWorld.SPACE_PINBALL -> 2
+                else -> 0
+            }
+            val worldReverbDecay = when (ctx.gameWorld) {
+                GameWorld.CLASSIC_GARDEN -> 0.65f
+                GameWorld.ROCKET_TOYBOX -> 0.48f
+                GameWorld.RETRO_DAVE -> 0.36f
+                GameWorld.SHADOW_KNIGHT -> 0.70f
+                GameWorld.SPACE_PINBALL -> 0.58f
+            }
+
             // Carefully balanced studio headroom targets (leaves wide linear headroom below 0.78!)
-            val targetAmbientGain = if (allowAmbient) settings.ambientVolume * 0.14f else 0f
-            val targetPadGain = if (allowMusic) settings.musicVolume * 0.145f else 0f
+            val targetAmbientGain = if (allowAmbient) settings.ambientVolume * 0.14f * worldAmbientMult else 0f
+            val targetPadGain = if (allowMusic) settings.musicVolume * 0.145f * worldPadMult else 0f
             val targetMusicVoiceScale = if (allowMusic) settings.musicVolume * 0.92f else 0f
             val targetSfxScale = if (allowSfx) settings.sfxVolume * 0.95f else 0f
 
             val targetSubdued = if (ctx.isSubdued) 1f else 0f
             val targetMaster = if (shouldSilence) 0f else 1f
-            val ambientStyleIdx = when (settings.soundscapeStyle) {
-                SoundscapeStyle.TRANQUIL_POND -> 0
-                SoundscapeStyle.SPRING_RAIN -> 1
-                SoundscapeStyle.BAMBOO_CHIMES -> 2
-                SoundscapeStyle.FROST_HARP -> 3
+            val ambientStyleIdx = when (ctx.gameWorld) {
+                GameWorld.SHADOW_KNIGHT -> 1 // Moody Gotham rooftop rain
+                GameWorld.SPACE_PINBALL -> 3 // Airy cosmic shimmer
+                else -> when (settings.soundscapeStyle) {
+                    SoundscapeStyle.TRANQUIL_POND -> 0
+                    SoundscapeStyle.SPRING_RAIN -> 1
+                    SoundscapeStyle.BAMBOO_CHIMES -> 2
+                    SoundscapeStyle.FROST_HARP -> 3
+                }
             }
 
             val blockDt = frameCount * dt
@@ -288,8 +332,10 @@ class PondAudioEngine(
                     activateVoice(kind, freq, dur, gain, pan, delay, isMusicLayer = true)
                 }
 
-                // Soft raindrop brush accents when Spring Rain soundscape is active (never chirpy!)
-                if (allowAmbient && settings.soundscapeStyle == SoundscapeStyle.SPRING_RAIN) {
+                // Soft raindrop brush accents for Spring Rain (Classic Garden) or Gotham rain (Dark Knight)
+                val rainActive = (ctx.gameWorld == GameWorld.CLASSIC_GARDEN && settings.soundscapeStyle == SoundscapeStyle.SPRING_RAIN) ||
+                    ctx.gameWorld == GameWorld.SHADOW_KNIGHT
+                if (allowAmbient && rainActive) {
                     springRainTimer -= blockDt
                     if (springRainTimer <= 0f) {
                         springRainTimer = 2.2f + noiseRng.nextUnit() * 2.8f
@@ -314,6 +360,12 @@ class PondAudioEngine(
                     activeIndices[activeCount++] = i
                 }
             }
+            // Gentle polyphony headroom preservation only when 12+ simultaneous voices overlap
+            val targetPolyScale = if (activeCount > 12) {
+                1f / sqrt(1f + (activeCount - 12) * 0.12f)
+            } else {
+                1f
+            }
 
             // Smooth master fade rate: ~220ms fade-in, ~75ms fade-out (click-free!)
             val fadeCoeff = if (targetMaster > masterFade) 0.00018f else 0.00055f
@@ -324,6 +376,7 @@ class PondAudioEngine(
                 // 1. Per-sample parameter smoothing (zero zipper / block-boundary artifacts)
                 masterFade += (targetMaster - masterFade) * fadeCoeff
                 curFocusDuck += (focusDuck - curFocusDuck) * 0.0006f
+                curPolyScale += (targetPolyScale - curPolyScale) * 0.0012f
                 curAmbientGain += (targetAmbientGain - curAmbientGain) * 0.00045f
                 curPadGain += (targetPadGain - curPadGain) * 0.00045f
                 curMusicVoiceScale += (targetMusicVoiceScale - curMusicVoiceScale) * 0.0008f
@@ -345,20 +398,20 @@ class PondAudioEngine(
                     dryR += waterAmbience.outR
                 }
 
-                // 3. Dual-slot crossfading Velvet Breath Pad (100% in-tune chord transitions!)
+                // 3. Dual-slot crossfading Pad with world-appropriate timbre
                 if (curPadGain > 0.0001f) {
-                    pad.processSample(curPadGain, smoothedBloom, smoothedActivity, smoothedSubdued)
+                    pad.processSample(curPadGain, smoothedBloom, smoothedActivity, smoothedSubdued, padTimbreMode)
                     dryL += pad.outL
                     dryR += pad.outR
                     revSendL += pad.outL * 0.24f
                     revSendR += pad.outR * 0.24f
                 }
 
-                // 4. Polyphonic expressive acoustic instruments (Felt Piano, Koto Harp, Singing Bowls, Droplets)
+                // 4. Polyphonic expressive acoustic & arcade instruments
                 for (ai in 0 until activeCount) {
                     val v = voices[activeIndices[ai]]
                     if (!v.active) continue
-                    val volScale = if (v.isMusicLayer) curMusicVoiceScale else curSfxScale
+                    val volScale = (if (v.isMusicLayer) curMusicVoiceScale else curSfxScale) * curPolyScale
                     val mono = v.nextSample(sampleRate, noiseRng)
                     if (volScale <= 0.0003f || mono == 0f) continue
 
@@ -374,7 +427,7 @@ class PondAudioEngine(
                 }
 
                 // 5. Lush Schroeder + 4-channel Hadamard Silk Hall Reverb
-                reverb.process(revSendL, revSendR, decayGain = 0.65f)
+                reverb.process(revSendL, revSendR, decayGain = worldReverbDecay)
 
                 val busGain = masterFade * curFocusDuck
                 val rawL = (dryL + reverb.wetL * 0.44f) * busGain
@@ -476,32 +529,51 @@ class PondAudioEngine(
         val nx = normalizedX.coerceIn(0f, 1f)
         val ny = normalizedY.coerceIn(0f, 1f)
         val pan = ((nx - 0.5f) * 1.15f).coerceIn(-0.62f, 0.62f)
+        val world = musicContextRef.get().gameWorld
 
-        // Map tap position across the live chord's strictly consonant melody palette
         val noteIndex = ((nx * 5f) + ((1f - ny) * 2f)).toInt().coerceIn(0, 6)
         val noteHz = composer.liveHarmonicNote(noteIndex)
 
+        val tapInst = when (world) {
+            GameWorld.CLASSIC_GARDEN -> InstrumentKind.WATER_DROPLET
+            GameWorld.ROCKET_TOYBOX -> InstrumentKind.TOY_XYLOPHONE
+            GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_PULSE
+            GameWorld.SHADOW_KNIGHT -> InstrumentKind.GLASS_CELESTA
+            GameWorld.SPACE_PINBALL -> InstrumentKind.COSMIC_ARP
+        }
+        val tapDur = when (world) {
+            GameWorld.RETRO_DAVE -> 0.24f + p * 0.16f
+            GameWorld.ROCKET_TOYBOX -> 0.36f + p * 0.22f
+            GameWorld.SPACE_PINBALL -> 0.42f + p * 0.24f
+            else -> 0.58f + p * 0.34f
+        }
+
         enqueueVoice(
-            kind = InstrumentKind.WATER_DROPLET,
+            kind = tapInst,
             freqHz = noteHz,
-            durationSec = 0.58f + p * 0.34f,
-            gain = 0.16f + p * 0.055f,
+            durationSec = tapDur,
+            gain = 0.155f + p * 0.050f,
             pan = pan
         )
 
-        // Held charged swell adds a warm resonant harmonic fifth/root underneath
         if (p > 0.28f) {
             val chord = composer.currentChord
-            val swellKind = if (s.acousticEnsemble == AcousticEnsemble.SINGING_BOWLS) {
-                InstrumentKind.SINGING_BOWL
-            } else {
-                InstrumentKind.FELT_PIANO
+            val swellKind = when (world) {
+                GameWorld.ROCKET_TOYBOX -> InstrumentKind.TOY_BASS
+                GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_SQUARE
+                GameWorld.SHADOW_KNIGHT -> InstrumentKind.HERO_BRASS
+                GameWorld.SPACE_PINBALL -> InstrumentKind.SYNTH_LEAD
+                GameWorld.CLASSIC_GARDEN -> if (s.acousticEnsemble == AcousticEnsemble.SINGING_BOWLS) {
+                    InstrumentKind.SINGING_BOWL
+                } else {
+                    InstrumentKind.FELT_PIANO
+                }
             }
             enqueueVoice(
                 kind = swellKind,
                 freqHz = chord.padNotes[1],
-                durationSec = 1.65f + p * 0.65f,
-                gain = 0.10f * p,
+                durationSec = if (world == GameWorld.RETRO_DAVE) 0.48f else 1.45f + p * 0.55f,
+                gain = 0.105f * p,
                 pan = pan * 0.5f,
                 delaySec = 0.022f
             )
@@ -642,6 +714,7 @@ class PondAudioEngine(
     fun playFlowerBloom(flowerIndex: Int, harmonicChain: Int = 1) {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
+        val world = musicContextRef.get().gameWorld
         val chainLift = (harmonicChain - 1).coerceIn(0, 3)
         val baseIdx = (flowerIndex + chainLift).mod(4)
         val pan = if (flowerIndex % 2 == 0) -0.24f else 0.24f
@@ -650,17 +723,49 @@ class PondAudioEngine(
         val n2 = composer.liveHarmonicNote(baseIdx + 2)
         val n3 = composer.liveHarmonicNote((baseIdx + 4).coerceAtMost(6))
 
-        enqueueVoice(InstrumentKind.SINGING_BOWL, n1, 2.55f, 0.155f, pan = pan)
-        enqueueVoice(InstrumentKind.KOTO_HARP, n2, 2.05f, 0.115f, pan = -pan, delaySec = 0.075f)
-        enqueueVoice(InstrumentKind.GLASS_CELESTA, n3, 2.15f, 0.072f, pan = 0f, delaySec = 0.145f)
+        when (world) {
+            GameWorld.ROCKET_TOYBOX -> {
+                enqueueVoice(InstrumentKind.TOY_XYLOPHONE, n1, 0.72f, 0.155f, pan = pan)
+                enqueueVoice(InstrumentKind.TOY_XYLOPHONE, n2, 0.78f, 0.140f, pan = -pan, delaySec = 0.065f)
+                enqueueVoice(InstrumentKind.GLASS_CELESTA, n3 * 2f, 0.95f, 0.095f, pan = 0f, delaySec = 0.13f)
+            }
+            GameWorld.RETRO_DAVE -> {
+                // Classic 8-bit treasure/trophy pickup fanfare!
+                enqueueVoice(InstrumentKind.CHIP_SQUARE, n1, 0.26f, 0.145f, pan = pan)
+                enqueueVoice(InstrumentKind.CHIP_SQUARE, n2, 0.28f, 0.140f, pan = -pan, delaySec = 0.06f)
+                enqueueVoice(InstrumentKind.CHIP_PULSE, n3 * 2f, 0.42f, 0.130f, pan = 0f, delaySec = 0.12f)
+            }
+            GameWorld.SHADOW_KNIGHT -> {
+                // Heroic Gotham Bat-Signal brass + chime!
+                enqueueVoice(InstrumentKind.HERO_BRASS, n1, 1.85f, 0.165f, pan = pan)
+                enqueueVoice(InstrumentKind.DARK_STRINGS, n2, 1.35f, 0.115f, pan = -pan, delaySec = 0.07f)
+                enqueueVoice(InstrumentKind.GLASS_CELESTA, n3, 1.95f, 0.085f, pan = 0f, delaySec = 0.14f)
+            }
+            GameWorld.SPACE_PINBALL -> {
+                // Sparkling neon arcade pinball bonus sweep!
+                enqueueVoice(InstrumentKind.COSMIC_ARP, n1, 0.65f, 0.145f, pan = pan)
+                enqueueVoice(InstrumentKind.COSMIC_ARP, n2, 0.72f, 0.135f, pan = -pan, delaySec = 0.055f)
+                enqueueVoice(InstrumentKind.SYNTH_LEAD, n3, 1.15f, 0.120f, pan = 0f, delaySec = 0.11f)
+            }
+            GameWorld.CLASSIC_GARDEN -> {
+                enqueueVoice(InstrumentKind.SINGING_BOWL, n1, 2.55f, 0.155f, pan = pan)
+                enqueueVoice(InstrumentKind.KOTO_HARP, n2, 2.05f, 0.115f, pan = -pan, delaySec = 0.075f)
+                enqueueVoice(InstrumentKind.GLASS_CELESTA, n3, 2.15f, 0.072f, pan = 0f, delaySec = 0.145f)
+            }
+        }
         if (harmonicChain >= 2) {
+            val bonusInst = when (world) {
+                GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_SQUARE
+                GameWorld.SPACE_PINBALL -> InstrumentKind.COSMIC_ARP
+                else -> InstrumentKind.GLASS_CELESTA
+            }
             enqueueVoice(
-                InstrumentKind.GLASS_CELESTA,
+                bonusInst,
                 composer.liveHarmonicNote(6, octaveLift = true),
-                2.30f,
-                0.068f,
+                if (world == GameWorld.RETRO_DAVE) 0.45f else 2.10f,
+                0.075f,
                 pan = pan * 0.55f,
-                delaySec = 0.215f
+                delaySec = 0.20f
             )
         }
     }
@@ -671,22 +776,85 @@ class PondAudioEngine(
         val ctx = musicContextRef.get()
         val score = composer.scoreFor(ctx.theme, ctx.gameWorld)
         val arp = score.tonicArpeggio
-        val leadKind = when (s.acousticEnsemble) {
-            AcousticEnsemble.FELT_PIANO -> InstrumentKind.FELT_PIANO
-            AcousticEnsemble.WATER_HARP -> InstrumentKind.KOTO_HARP
-            AcousticEnsemble.SINGING_BOWLS -> InstrumentKind.SINGING_BOWL
+        val leadKind = when (ctx.gameWorld) {
+            GameWorld.ROCKET_TOYBOX -> InstrumentKind.TOY_XYLOPHONE
+            GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_SQUARE
+            GameWorld.SHADOW_KNIGHT -> InstrumentKind.HERO_BRASS
+            GameWorld.SPACE_PINBALL -> InstrumentKind.SYNTH_LEAD
+            GameWorld.CLASSIC_GARDEN -> when (s.acousticEnsemble) {
+                AcousticEnsemble.FELT_PIANO -> InstrumentKind.FELT_PIANO
+                AcousticEnsemble.WATER_HARP -> InstrumentKind.KOTO_HARP
+                AcousticEnsemble.SINGING_BOWLS -> InstrumentKind.SINGING_BOWL
+            }
+        }
+        val stepDelay = when (ctx.gameWorld) {
+            GameWorld.RETRO_DAVE -> 0.075f
+            GameWorld.ROCKET_TOYBOX, GameWorld.SPACE_PINBALL -> 0.095f
+            GameWorld.SHADOW_KNIGHT -> 0.155f
+            GameWorld.CLASSIC_GARDEN -> 0.125f
+        }
+        val noteDur = when (ctx.gameWorld) {
+            GameWorld.RETRO_DAVE -> 0.48f
+            GameWorld.ROCKET_TOYBOX -> 1.15f
+            GameWorld.SPACE_PINBALL -> 1.65f
+            else -> 2.75f
         }
         arp.forEachIndexed { i, freq ->
             val pan = -0.38f + (i.toFloat() / arp.lastIndex) * 0.76f
-            val inst = if (i == 0 || i == arp.lastIndex) InstrumentKind.SINGING_BOWL else leadKind
+            val inst = if (ctx.gameWorld == GameWorld.CLASSIC_GARDEN && (i == 0 || i == arp.lastIndex)) {
+                InstrumentKind.SINGING_BOWL
+            } else {
+                leadKind
+            }
             enqueueVoice(
                 kind = inst,
                 freqHz = freq,
-                durationSec = 2.85f,
-                gain = 0.115f,
+                durationSec = if (i == arp.lastIndex) noteDur * 1.45f else noteDur,
+                gain = 0.118f,
                 pan = pan,
-                delaySec = i * 0.125f
+                delaySec = i * stepDelay
             )
+        }
+    }
+
+    /**
+     * Plays a crisp, unmistakable signature riff the instant the player switches GameWorld
+     * so every world immediately announces its unique musical genre!
+     */
+    fun playWorldThemePreview(world: GameWorld) {
+        val s = settingsRef.get()
+        if (s.audioMode == AudioMode.SILENT) return
+        val score = composer.scoreFor(musicContextRef.get().theme, world)
+        val p = score.chords[0].melodyPalette
+        when (world) {
+            GameWorld.ROCKET_TOYBOX -> {
+                enqueueVoice(InstrumentKind.TOY_XYLOPHONE, p[0], 0.45f, 0.135f, pan = -0.25f, delaySec = 0f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.TOY_XYLOPHONE, p[2], 0.45f, 0.135f, pan = 0.0f, delaySec = 0.085f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.TOY_XYLOPHONE, p[3], 0.55f, 0.140f, pan = 0.25f, delaySec = 0.17f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.TOY_XYLOPHONE, p[5], 0.85f, 0.145f, pan = 0f, delaySec = 0.26f, isMusicLayer = true)
+            }
+            GameWorld.RETRO_DAVE -> {
+                enqueueVoice(InstrumentKind.CHIP_SQUARE, p[0], 0.22f, 0.135f, pan = -0.2f, delaySec = 0f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.CHIP_SQUARE, p[3], 0.22f, 0.135f, pan = 0.2f, delaySec = 0.075f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.CHIP_SQUARE, p[5], 0.45f, 0.145f, pan = 0f, delaySec = 0.15f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.CHIP_BASS, score.chords[0].bassHz, 0.35f, 0.135f, pan = 0f, delaySec = 0f, isMusicLayer = true)
+            }
+            GameWorld.SHADOW_KNIGHT -> {
+                enqueueVoice(InstrumentKind.PERC_KICK, 76f, 0.36f, 0.165f, pan = 0f, delaySec = 0f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.HERO_BRASS, p[0], 1.15f, 0.155f, pan = -0.18f, delaySec = 0.02f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.HERO_BRASS, p[2], 1.45f, 0.155f, pan = 0.18f, delaySec = 0.26f, isMusicLayer = true)
+            }
+            GameWorld.SPACE_PINBALL -> {
+                enqueueVoice(InstrumentKind.COSMIC_ARP, p[0], 0.45f, 0.125f, pan = -0.35f, delaySec = 0f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.COSMIC_ARP, p[2], 0.45f, 0.125f, pan = -0.10f, delaySec = 0.065f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.COSMIC_ARP, p[4], 0.55f, 0.130f, pan = 0.15f, delaySec = 0.13f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.SYNTH_LEAD, p[6], 1.05f, 0.140f, pan = 0.30f, delaySec = 0.20f, isMusicLayer = true)
+            }
+            GameWorld.CLASSIC_GARDEN -> {
+                enqueueVoice(InstrumentKind.SINGING_BOWL, p[0], 2.1f, 0.135f, pan = -0.22f, delaySec = 0f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.KOTO_HARP, p[2], 1.7f, 0.115f, pan = 0.22f, delaySec = 0.10f, isMusicLayer = true)
+                enqueueVoice(InstrumentKind.GLASS_CELESTA, p[4], 1.8f, 0.085f, pan = 0f, delaySec = 0.21f, isMusicLayer = true)
+            }
         }
     }
 
