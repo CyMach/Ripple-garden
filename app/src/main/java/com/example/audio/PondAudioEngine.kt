@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Process
 import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
+import com.example.model.GameWorld
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
@@ -27,6 +28,7 @@ import kotlin.math.sqrt
  */
 data class MusicContext(
     val theme: PondTheme = PondTheme.TWILIGHT,
+    val gameWorld: GameWorld = GameWorld.ROCKET_TOYBOX,
     val bloomProgress: Float = 0f,
     val pondActivity: Float = 0f,
     val harmonicTension: Float = 0f,
@@ -273,6 +275,7 @@ class PondAudioEngine(
                 composer.advance(
                     blockDtSec = blockDt,
                     theme = ctx.theme,
+                    world = ctx.gameWorld,
                     ensemble = settings.acousticEnsemble,
                     soundscape = settings.soundscapeStyle,
                     bloomProgress = smoothedBloom,
@@ -665,7 +668,8 @@ class PondAudioEngine(
     fun playLevelComplete() {
         val s = settingsRef.get()
         if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
-        val score = composer.scoreFor(musicContextRef.get().theme)
+        val ctx = musicContextRef.get()
+        val score = composer.scoreFor(ctx.theme, ctx.gameWorld)
         val arp = score.tonicArpeggio
         val leadKind = when (s.acousticEnsemble) {
             AcousticEnsemble.FELT_PIANO -> InstrumentKind.FELT_PIANO

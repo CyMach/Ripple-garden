@@ -1,6 +1,7 @@
 package com.example.audio
 
 import com.example.model.AcousticEnsemble
+import com.example.model.GameWorld
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import kotlin.random.Random
@@ -250,6 +251,136 @@ internal class MusicalComposer {
         tonicArpeggio = floatArrayOf(261.63f, 329.63f, 392.00f, 493.88f, 587.33f, 783.99f)
     )
 
+    // ==================== 4 ARCADE WORLD SCORES ====================
+
+    private val rocketToyboxScore = ThemeScore(
+        keyLabel = "C Major • Toybox",
+        bpm = 84f,
+        chords = arrayOf(
+            ChordVoicing(
+                name = "C maj9",
+                bassHz = 130.81f,
+                padNotes = floatArrayOf(130.81f, 196.00f, 261.63f, 329.63f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f, 659.25f)
+            ),
+            ChordVoicing(
+                name = "G add9",
+                bassHz = 196.00f,
+                padNotes = floatArrayOf(196.00f, 246.94f, 293.66f, 440.00f),
+                melodyPalette = floatArrayOf(293.66f, 329.63f, 392.00f, 440.00f, 493.88f, 587.33f, 783.99f)
+            ),
+            ChordVoicing(
+                name = "A min7",
+                bassHz = 110.00f,
+                padNotes = floatArrayOf(110.00f, 164.81f, 261.63f, 329.63f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f, 659.25f)
+            ),
+            ChordVoicing(
+                name = "F maj9",
+                bassHz = 174.61f,
+                padNotes = floatArrayOf(174.61f, 220.00f, 261.63f, 392.00f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 349.23f, 440.00f, 523.25f, 659.25f)
+            )
+        ),
+        tonicArpeggio = floatArrayOf(261.63f, 329.63f, 392.00f, 523.25f, 659.25f, 783.99f)
+    )
+
+    private val retroDaveScore = ThemeScore(
+        keyLabel = "A Minor • 2000s Quest",
+        bpm = 92f,
+        chords = arrayOf(
+            ChordVoicing(
+                name = "A min9",
+                bassHz = 110.00f,
+                padNotes = floatArrayOf(110.00f, 164.81f, 246.94f, 261.63f),
+                melodyPalette = floatArrayOf(220.00f, 261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f)
+            ),
+            ChordVoicing(
+                name = "F maj7",
+                bassHz = 174.61f,
+                padNotes = floatArrayOf(174.61f, 220.00f, 261.63f, 329.63f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 349.23f, 440.00f, 523.25f, 659.25f)
+            ),
+            ChordVoicing(
+                name = "C maj9",
+                bassHz = 130.81f,
+                padNotes = floatArrayOf(130.81f, 196.00f, 246.94f, 293.66f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 493.88f, 523.25f, 659.25f)
+            ),
+            ChordVoicing(
+                name = "G sus4",
+                bassHz = 196.00f,
+                padNotes = floatArrayOf(196.00f, 261.63f, 293.66f, 392.00f),
+                melodyPalette = floatArrayOf(293.66f, 329.63f, 392.00f, 440.00f, 493.88f, 587.33f, 783.99f)
+            )
+        ),
+        tonicArpeggio = floatArrayOf(220.00f, 261.63f, 329.63f, 440.00f, 523.25f, 659.25f)
+    )
+
+    private val shadowKnightScore = ThemeScore(
+        keyLabel = "C Minor • Gotham Night",
+        bpm = 76f,
+        chords = arrayOf(
+            ChordVoicing(
+                name = "C min9",
+                bassHz = 130.81f,
+                padNotes = floatArrayOf(130.81f, 196.00f, 233.08f, 293.66f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 311.13f, 392.00f, 466.16f, 523.25f, 587.33f)
+            ),
+            ChordVoicing(
+                name = "Ab maj7",
+                bassHz = 207.65f,
+                padNotes = floatArrayOf(207.65f, 261.63f, 311.13f, 392.00f),
+                melodyPalette = floatArrayOf(261.63f, 311.13f, 349.23f, 392.00f, 466.16f, 523.25f, 622.25f)
+            ),
+            ChordVoicing(
+                name = "F min9",
+                bassHz = 174.61f,
+                padNotes = floatArrayOf(174.61f, 207.65f, 261.63f, 311.13f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 311.13f, 349.23f, 415.30f, 523.25f, 622.25f)
+            ),
+            ChordVoicing(
+                name = "G min7",
+                bassHz = 196.00f,
+                padNotes = floatArrayOf(196.00f, 233.08f, 293.66f, 349.23f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 349.23f, 392.00f, 466.16f, 587.33f, 698.46f)
+            )
+        ),
+        tonicArpeggio = floatArrayOf(261.63f, 311.13f, 392.00f, 466.16f, 523.25f, 783.99f)
+    )
+
+    private val spacePinballScore = ThemeScore(
+        keyLabel = "F Lydian • Cosmic",
+        bpm = 90f,
+        chords = arrayOf(
+            ChordVoicing(
+                name = "F maj9",
+                bassHz = 174.61f,
+                padNotes = floatArrayOf(174.61f, 220.00f, 261.63f, 329.63f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f, 659.25f)
+            ),
+            ChordVoicing(
+                name = "G maj9",
+                bassHz = 196.00f,
+                padNotes = floatArrayOf(196.00f, 246.94f, 293.66f, 440.00f),
+                melodyPalette = floatArrayOf(293.66f, 329.63f, 392.00f, 440.00f, 493.88f, 587.33f, 739.99f)
+            ),
+            ChordVoicing(
+                name = "E min9",
+                bassHz = 164.81f,
+                padNotes = floatArrayOf(164.81f, 246.94f, 293.66f, 369.99f),
+                melodyPalette = floatArrayOf(293.66f, 329.63f, 369.99f, 392.00f, 493.88f, 587.33f, 659.25f)
+            ),
+            ChordVoicing(
+                name = "A min9",
+                bassHz = 110.00f,
+                padNotes = floatArrayOf(110.00f, 164.81f, 246.94f, 261.63f),
+                melodyPalette = floatArrayOf(261.63f, 293.66f, 329.63f, 392.00f, 440.00f, 523.25f, 659.25f)
+            )
+        ),
+        tonicArpeggio = floatArrayOf(261.63f, 329.63f, 392.00f, 493.88f, 659.25f, 880.00f)
+    )
+
     // Curated lyrical melodic motifs (indices into the 7-note chord-consonant palette; -1 = breath rest)
     private val motifs = arrayOf(
         intArrayOf(0, 2, 4, -1, 3, -1, 2, -1),    // Rising arch & gentle settle
@@ -262,6 +393,7 @@ internal class MusicalComposer {
 
     private val rng = Random(202612)
     private var activeTheme = PondTheme.TWILIGHT
+    private var activeWorld = GameWorld.ROCKET_TOYBOX
     private var chordIndex = 0
     private var stepInBar = 0       // 0..7 eighth-note steps per 4/4 bar
     private var barInPhrase = 0     // 0..1 (2 bars per chord = ~7.5s calm harmonic breathing)
@@ -271,24 +403,30 @@ internal class MusicalComposer {
     private var lastCelebration = false
 
     @Volatile
-    var currentChord: ChordVoicing = twilightScore.chords[0]
+    var currentChord: ChordVoicing = rocketToyboxScore.chords[0]
         private set
 
     @Volatile
-    var currentKeyLabel: String = twilightScore.keyLabel
+    var currentKeyLabel: String = rocketToyboxScore.keyLabel
         private set
 
     @Volatile
     var currentBeatPhase: Float = 0f
         private set
 
-    fun scoreFor(theme: PondTheme): ThemeScore = when (theme) {
-        PondTheme.MORNING -> morningScore
-        PondTheme.TWILIGHT -> twilightScore
-        PondTheme.MOONLIT -> moonlitScore
-        PondTheme.SAKURA_SPRING -> sakuraScore
-        PondTheme.AUTUMN_MAPLE -> autumnScore
-        PondTheme.WINTER_LANTERNS -> winterScore
+    fun scoreFor(theme: PondTheme, world: GameWorld = GameWorld.CLASSIC_GARDEN): ThemeScore = when (world) {
+        GameWorld.ROCKET_TOYBOX -> rocketToyboxScore
+        GameWorld.RETRO_DAVE -> retroDaveScore
+        GameWorld.SHADOW_KNIGHT -> shadowKnightScore
+        GameWorld.SPACE_PINBALL -> spacePinballScore
+        GameWorld.CLASSIC_GARDEN -> when (theme) {
+            PondTheme.MORNING -> morningScore
+            PondTheme.TWILIGHT -> twilightScore
+            PondTheme.MOONLIT -> moonlitScore
+            PondTheme.SAKURA_SPRING -> sakuraScore
+            PondTheme.AUTUMN_MAPLE -> autumnScore
+            PondTheme.WINTER_LANTERNS -> winterScore
+        }
     }
 
     /**
@@ -313,6 +451,7 @@ internal class MusicalComposer {
     fun advance(
         blockDtSec: Float,
         theme: PondTheme,
+        world: GameWorld = GameWorld.CLASSIC_GARDEN,
         ensemble: AcousticEnsemble,
         soundscape: SoundscapeStyle,
         bloomProgress: Float,
@@ -330,13 +469,14 @@ internal class MusicalComposer {
             delaySec: Float
         ) -> Unit
     ) {
-        val score = scoreFor(theme)
+        val score = scoreFor(theme, world)
         currentKeyLabel = score.keyLabel
 
-        // Theme change or initial boot -> smoothly crossfade pad to tonic chord (ZERO glitch!)
-        if (!isInitialized || theme != activeTheme) {
+        // Theme/world change or initial boot -> smoothly crossfade pad to tonic chord (ZERO glitch!)
+        if (!isInitialized || theme != activeTheme || world != activeWorld) {
             isInitialized = true
             activeTheme = theme
+            activeWorld = world
             chordIndex = 0
             barInPhrase = 0
             stepInBar = 0

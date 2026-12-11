@@ -58,11 +58,13 @@ import com.example.R
 import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
 import com.example.model.FlowerStyle
+import com.example.model.GameWorld
 import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.StoreProduct
+import com.example.ui.theme.LocalWorldStyle
 import com.example.ui.theme.MutedMistText
 import com.example.ui.theme.PaleCyanGlow
 import com.example.ui.theme.PondCardBorder
@@ -77,6 +79,8 @@ import com.example.viewmodel.RippleGardenUiState
 fun SettingsScreen(
     uiState: RippleGardenUiState,
     onBack: () -> Unit,
+    onGameWorldChange: (GameWorld) -> Unit = {},
+    onOpenWorldsHub: () -> Unit = {},
     onAudioModeChange: (AudioMode) -> Unit,
     onAcousticEnsembleChange: (AcousticEnsemble) -> Unit = {},
     onPreviewHarmony: () -> Unit = {},
@@ -104,13 +108,14 @@ fun SettingsScreen(
     val settings = uiState.settings
     val entitlements = uiState.entitlements
     val totalPetals = uiState.progress.totalPetals
+    val worldStyle = LocalWorldStyle.current
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF15303F), Color(0xFF0D202C), Color(0xFF07131B))
+                    colors = listOf(worldStyle.screenBgTop, worldStyle.screenBgMid, worldStyle.screenBgBottom)
                 )
             )
     ) {
@@ -162,6 +167,43 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 0. Game World Theme Selector (All 5 playable themes!)
+                item {
+                    SettingsCard(title = "Game World Theme") {
+                        Text(
+                            text = "Switch between playful arcade worlds or the original Classic Garden anytime — your progress and gameplay stay identical.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = worldStyle.textMuted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GameWorld.entries.forEach { worldOption ->
+                                AudioModeChip(
+                                    label = worldOption.displayName,
+                                    selected = settings.gameWorld == worldOption,
+                                    testTag = "settings_world_${worldOption.name.lowercase()}",
+                                    onClick = { onGameWorldChange(worldOption) }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = onOpenWorldsHub,
+                            shape = RoundedCornerShape(worldStyle.buttonRadius),
+                            border = BorderStroke(1.dp, worldStyle.highlightAccent.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_open_worlds_button")
+                        ) {
+                            Text("Open Visual Worlds Gallery", color = worldStyle.highlightAccent)
+                        }
+                    }
+                }
+
                 // 1. Audio Section
                 item {
                     SettingsCard(title = stringResource(R.string.settings_audio_section)) {

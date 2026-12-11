@@ -17,6 +17,7 @@ import com.example.model.AudioMode
 import com.example.model.Entitlements
 import com.example.model.FlowerStyle
 import com.example.model.GameProgress
+import com.example.model.GameWorld
 import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
@@ -59,6 +60,7 @@ class GameRepository(private val context: Context) {
         val ENTITLEMENTS_MIGRATED = booleanPreferencesKey("entitlements_migrated_v2")
         val DEBUG_PREVIEW_PRODUCTS = stringSetPreferencesKey("debug_preview_products_v1")
 
+        val GAME_WORLD = stringPreferencesKey("game_world_v1")
         val AUDIO_MODE = stringPreferencesKey("audio_mode_v1")
         val MUSIC_VOL = floatPreferencesKey("music_vol_v1")
         val SFX_VOL = floatPreferencesKey("sfx_vol_v1")
@@ -116,6 +118,7 @@ class GameRepository(private val context: Context) {
 
     val settingsFlow: Flow<UserSettings> = safeData.map { prefs ->
         UserSettings(
+            gameWorld = parseEnum(prefs[Keys.GAME_WORLD], GameWorld.ROCKET_TOYBOX),
             audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
             musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.68f).coerceIn(0f, 1f),
             sfxVolume = (prefs[Keys.SFX_VOL] ?: 0.78f).coerceIn(0f, 1f),
@@ -270,6 +273,7 @@ class GameRepository(private val context: Context) {
     suspend fun updateSettings(transform: (UserSettings) -> UserSettings) {
         context.rippleGardenDataStore.edit { prefs ->
             val current = UserSettings(
+                gameWorld = parseEnum(prefs[Keys.GAME_WORLD], GameWorld.ROCKET_TOYBOX),
                 audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
                 musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.68f).coerceIn(0f, 1f),
                 sfxVolume = (prefs[Keys.SFX_VOL] ?: 0.78f).coerceIn(0f, 1f),
@@ -286,6 +290,7 @@ class GameRepository(private val context: Context) {
                 acousticEnsemble = parseEnum(prefs[Keys.ACOUSTIC_ENSEMBLE], AcousticEnsemble.FELT_PIANO)
             )
             val updated = transform(current)
+            prefs[Keys.GAME_WORLD] = updated.gameWorld.name
             prefs[Keys.AUDIO_MODE] = updated.audioMode.name
             prefs[Keys.MUSIC_VOL] = updated.musicVolume.coerceIn(0f, 1f)
             prefs[Keys.SFX_VOL] = updated.sfxVolume.coerceIn(0f, 1f)

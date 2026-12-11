@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.FlowerStyle
 import com.example.model.ParticleStyle
+import com.example.ui.theme.LocalWorldStyle
 import com.example.ui.theme.MutedLavenderGlow
 import com.example.ui.theme.MutedMistText
 import com.example.ui.theme.PaleCyanGlow
@@ -79,8 +80,10 @@ fun GardenJournalOverlay(
     val progress = uiState.progress
     val settings = uiState.settings
     val totalPetals = progress.totalPetals
+    val worldStyle = LocalWorldStyle.current
+    val copy = worldStyle.copy
 
-    // Find next upcoming petal milestone for gentle motivation
+    // Find next upcoming milestone for gentle motivation
     val nextMilestone = remember(totalPetals) {
         val milestones = buildList {
             FlowerStyle.entries.forEach { if (it.unlockPetalsRequired > totalPetals) add(it.unlockPetalsRequired to it.displayName) }
@@ -104,9 +107,9 @@ fun GardenJournalOverlay(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = Color(0xF2102330),
-            border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.36f)),
+            shape = RoundedCornerShape(worldStyle.cardRadius),
+            color = worldStyle.cardSurface.copy(alpha = 0.96f),
+            border = BorderStroke(1.dp, worldStyle.highlightAccent.copy(alpha = 0.45f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
@@ -129,22 +132,22 @@ fun GardenJournalOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.journal_title),
+                            text = copy.journalTitle,
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SoftMistText
+                            color = worldStyle.textPrimary
                         )
                         Text(
-                            text = "Your quiet journey across the pond",
+                            text = copy.journalSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MutedMistText
+                            color = worldStyle.textMuted
                         )
                     }
                     Surface(
                         shape = CircleShape,
-                        color = PondCardSurface,
-                        border = BorderStroke(1.dp, PondCardBorder),
+                        color = worldStyle.cardSurface,
+                        border = BorderStroke(1.dp, worldStyle.cardBorder),
                         modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(
@@ -153,8 +156,8 @@ fun GardenJournalOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close Garden Journal",
-                                tint = SoftMistText
+                                contentDescription = "Close ${copy.journalTitle}",
+                                tint = worldStyle.textPrimary
                             )
                         }
                     }
@@ -167,17 +170,17 @@ fun GardenJournalOverlay(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         JournalStatTile(
-                            icon = Icons.Rounded.Spa,
-                            label = "Ponds Bloomed",
+                            icon = worldStyle.emblemIcon,
+                            label = "${copy.unitPlural.replaceFirstChar { it.uppercase() }} Cleared",
                             value = "${progress.completedLevels.size} / 60",
-                            accent = PaleCyanGlow,
+                            accent = worldStyle.primaryAccent,
                             modifier = Modifier.weight(1f)
                         )
                         JournalStatTile(
-                            icon = Icons.Rounded.LocalFlorist,
-                            label = "Petals Earned",
+                            icon = worldStyle.rewardIcon,
+                            label = "${copy.rewardUnit} Earned",
                             value = "$totalPetals / 180",
-                            accent = WarmGoldAccent,
+                            accent = worldStyle.highlightAccent,
                             modifier = Modifier.weight(1f)
                         )
                     }

@@ -44,12 +44,15 @@ import com.example.engine.RippleEntity
 import com.example.engine.SeedEntity
 import com.example.engine.StoneEntity
 import com.example.model.FlowerStyle
+import com.example.model.GameWorld
 import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
 import com.example.ui.theme.PondVisualPalette
+import com.example.ui.theme.arcadeCanvasPaletteFor
 import com.example.ui.theme.pondPaletteFor
 import com.example.ui.theme.seedPaletteFor
+import com.example.ui.theme.seedPaletteForWorld
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -63,17 +66,19 @@ import kotlin.math.sin
  */
 private class CachedBackdropBrushes {
     var lastTheme: PondTheme? = null
+    var lastWorld: GameWorld? = null
     var lastWidth: Float = -1f
     var lastHeight: Float = -1f
     var waterGradient: Brush? = null
     var vignetteGradient: Brush? = null
     var counterGlowGradient: Brush? = null
 
-    fun ensure(theme: PondTheme, palette: PondVisualPalette, width: Float, height: Float) {
-        if (lastTheme == theme && lastWidth == width && lastHeight == height && waterGradient != null) {
+    fun ensure(theme: PondTheme, world: GameWorld, palette: PondVisualPalette, width: Float, height: Float) {
+        if (lastTheme == theme && lastWorld == world && lastWidth == width && lastHeight == height && waterGradient != null) {
             return
         }
         lastTheme = theme
+        lastWorld = world
         lastWidth = width
         lastHeight = height
         val maxDim = maxOf(width, height).coerceAtLeast(1f)
@@ -105,6 +110,7 @@ fun PondCanvas(
     simulation: PondSimulation,
     frameTickProvider: () -> Long,
     audioPulseProvider: () -> Float = { 0f },
+    gameWorld: GameWorld = GameWorld.CLASSIC_GARDEN,
     theme: PondTheme,
     flowerStyle: FlowerStyle,
     particleStyle: ParticleStyle,
@@ -118,7 +124,9 @@ fun PondCanvas(
     onChargePeak: ((pondX: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val palette = remember(theme) { pondPaletteFor(theme) }
+    val palette = remember(gameWorld, theme) {
+        if (gameWorld == GameWorld.CLASSIC_GARDEN) pondPaletteFor(theme) else arcadeCanvasPaletteFor(gameWorld)
+    }
     val scratchPath = remember { Path() }
     val scratchPath2 = remember { Path() }
     val backdropCache = remember { CachedBackdropBrushes() }
@@ -224,33 +232,46 @@ fun PondCanvas(
 
         fun toScreen(px: Float, py: Float) = Offset(offsetX + px * scale, offsetY + py * scale)
 
-        // LAYER 1: Cached deep pond basin & submerged riverbed pebbles
-        backdropCache.ensure(theme, palette, size.width, size.height)
+        // LAYER 1: Cached deep basin & world backdrop details
+        backdropCache.ensure(theme, gameWorld, palette, size.width, size.height)
         drawWaterBackdrop(backdropCache, palette, t, reducedMotion, audioPulse)
-        for (pebble in simulation.bedPebbles) {
-            drawSubmergedBedPebble(pebble, palette, scale, ::toScreen)
+        if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+            for (pebble in simulation.bedPebbles) {
+                drawSubmergedBedPebble(pebble, palette, scale, ::toScreen)
+            }
+        } else {
+            drawArcadeWorldBackdropDetails(gameWorld, palette, t, reducedMotion, audioPulse, scratchPath)
         }
 
-        // LAYER 2: Graceful underwater articulated koi + subtle aquatic depth veil
-        for (koi in simulation.koiList) {
-            drawUnderwaterKoi(koi, theme, koiStyle, scale, scratchPath, ::toScreen)
+        // LAYER 2: Graceful underwater koi OR themed arcade cruisers + subtle depth veil
+        if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+            for (koi in simulation.koiList) {
+                drawUnderwaterKoi(koi, theme, koiStyle, scale, scratchPath, ::toScreen)
+            }
+            drawRect(color = palette.waterMid.copy(alpha = 0.22f))
+        } else {
+            for (koi in simulation.koiList) {
+                drawArcadeBackgroundCruiser(koi, gameWorld, scale, scratchPath, ::toScreen)
+            }
+            drawRect(color = palette.waterMid.copy(alpha = 0.14f))
         }
-        drawRect(color = palette.waterMid.copy(alpha = 0.22f))
 
         // LAYER 3: Organic shimmering caustic light bands, bloom radiance wash & water currents
-        drawWaterCaustics(palette, t, reducedMotion, audioPulse, scratchPath)
+        if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+            drawWaterCaustics(palette, t, reducedMotion, audioPulse, scratchPath)
+        }
         if (simulation.bloomFlashIntensity > 0.01f) {
             val flash = simulation.bloomFlashIntensity
             val flashPos = toScreen(simulation.bloomFlashX, simulation.bloomFlashY)
-            val flashColor = seedPaletteFor(simulation.bloomFlashColor).halo
+            val flashColor = seedPaletteForWorld(simulation.bloomFlashColor, gameWorld).halo
             val expand = (1f - flash)
             drawCircle(
-                color = flashColor.copy(alpha = flash * 0.13f),
+                color = flashColor.copy(alpha = flash * 0.16f),
                 radius = (0.28f + expand * 0.72f) * scale,
                 center = flashPos
             )
             drawCircle(
-                color = Color.White.copy(alpha = flash * 0.09f),
+                color = Color.White.copy(alpha = flash * 0.11f),
                 radius = (0.14f + expand * 0.42f) * scale,
                 center = flashPos
             )
@@ -259,105 +280,161 @@ fun PondCanvas(
             drawCurrentZone(cz, palette, t, scale, ::toScreen)
         }
 
-        // LAYER 4A: Submerged luminous glow plants
+        // LAYER 4A: Submerged luminous glow plants / arcade glow nodes
         for (gp in simulation.glowPlants) {
-            drawGlowPlant(gp, palette, t, scale, ::toScreen)
+            if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                drawGlowPlant(gp, palette, t, scale, ::toScreen)
+            } else {
+                drawArcadeGlowNode(gp, gameWorld, palette, t, scale, ::toScreen)
+            }
         }
 
-        // LAYER 4B: Sculpted lily pads with dewdrops
+        // LAYER 4B: Sculpted lily pads OR themed arcade platforms
         for (pad in simulation.lilyPads) {
-            drawLilyPad(pad, palette, scale, ::toScreen)
+            if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                drawLilyPad(pad, palette, scale, ::toScreen)
+            } else {
+                drawArcadePlatform(pad, gameWorld, palette, scale, ::toScreen)
+            }
         }
 
-        // LAYER 4C: Precomputed organic river stones with moss & ripple wet-shimmer
+        // LAYER 4C: Precomputed organic river stones OR themed arcade obstacles
         for (stone in simulation.stones) {
-            drawOrganicStone(stone, palette, scale, scratchPath, ::toScreen)
+            if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                drawOrganicStone(stone, palette, scale, scratchPath, ::toScreen)
+            } else {
+                drawArcadeObstacle(stone, gameWorld, palette, scale, scratchPath, ::toScreen)
+            }
         }
 
-        // LAYER 4D: Golden Resonance Bells (Lotus Chimes)
+        // LAYER 4D: Golden Resonance Bells OR Arcade Coins / Relays
         for (bell in simulation.bells) {
-            drawResonanceBell(bell, t, scale, ::toScreen)
+            if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                drawResonanceBell(bell, t, scale, ::toScreen)
+            } else {
+                drawArcadeBell(bell, gameWorld, t, scale, scratchPath, ::toScreen)
+            }
         }
 
-        // LAYER 5: Sculpted 3-tier Bezier flowers (zero per-petal shader allocations!)
+        // LAYER 5: Sculpted 3-tier Bezier flowers OR Arcade Goal Targets
         for (flower in simulation.flowers) {
-            drawSculptedFlower(
-                flower = flower,
-                style = flowerStyle,
-                highContrast = highContrast,
-                time = t,
-                scale = scale,
-                petalPath = scratchPath,
-                symbolPath = scratchPath2,
-                toScreen = ::toScreen
-            )
-        }
-
-        // LAYER 5B: Harmonic Bloom luminous silk arcs linking flowers blooming in rhythm
-        for (arc in simulation.harmonicArcPool) {
-            if (arc.active) {
-                drawHarmonicArc(arc, scale, scratchPath, ::toScreen)
-            }
-        }
-
-        // LAYER 6: Refracted multi-ring capillary ripples & blossom shockwaves
-        for (ripple in simulation.ripplePool) {
-            if (ripple.active) {
-                drawCapillaryRipple(ripple, palette, scale, ::toScreen)
-            }
-        }
-
-        // LAYER 7: Bioluminescent floating seeds with silk trails & soft flower tether
-        for (seed in simulation.seeds) {
-            if (seed.captureState != CaptureState.COLLECTED) {
-                drawSeed(
-                    seed = seed,
+            if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                drawSculptedFlower(
+                    flower = flower,
+                    style = flowerStyle,
                     highContrast = highContrast,
-                    reducedMotion = reducedMotion,
+                    time = t,
                     scale = scale,
+                    petalPath = scratchPath,
+                    symbolPath = scratchPath2,
+                    toScreen = ::toScreen
+                )
+            } else {
+                drawArcadeTarget(
+                    flower = flower,
+                    world = gameWorld,
+                    highContrast = highContrast,
+                    time = t,
+                    scale = scale,
+                    path = scratchPath,
                     symbolPath = scratchPath2,
                     toScreen = ::toScreen
                 )
             }
         }
 
-        // LAYER 8: Sculpted willow leaves, bloom bursts & ambient motes
-        for (leaf in simulation.leaves) {
-            val pos = toScreen(leaf.x, leaf.y)
-            val tint = palette.leafTints[leaf.tintIndex % palette.leafTints.size]
-            drawSculptedLeaf(pos, leaf.size * scale, leaf.angle, tint, scratchPath)
+        // LAYER 5B: Harmonic Bloom luminous silk arcs linking goals triggered in rhythm
+        for (arc in simulation.harmonicArcPool) {
+            if (arc.active) {
+                drawHarmonicArc(arc, scale, scratchPath, ::toScreen)
+            }
+        }
+
+        // LAYER 6: Refracted multi-ring ripples OR themed arcade shockwaves
+        for (ripple in simulation.ripplePool) {
+            if (ripple.active) {
+                if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                    drawCapillaryRipple(ripple, palette, scale, ::toScreen)
+                } else {
+                    drawArcadeWave(ripple, gameWorld, palette, scale, ::toScreen)
+                }
+            }
+        }
+
+        // LAYER 7: Bioluminescent floating seeds OR Arcade Orbs (Rockets / Gems / Batarangs / Spheres)
+        for (seed in simulation.seeds) {
+            if (seed.captureState != CaptureState.COLLECTED) {
+                if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                    drawSeed(
+                        seed = seed,
+                        highContrast = highContrast,
+                        reducedMotion = reducedMotion,
+                        scale = scale,
+                        symbolPath = scratchPath2,
+                        toScreen = ::toScreen
+                    )
+                } else {
+                    drawArcadeOrb(
+                        seed = seed,
+                        world = gameWorld,
+                        highContrast = highContrast,
+                        reducedMotion = reducedMotion,
+                        time = t,
+                        scale = scale,
+                        path = scratchPath,
+                        symbolPath = scratchPath2,
+                        toScreen = ::toScreen
+                    )
+                }
+            }
+        }
+
+        // LAYER 8: Sculpted willow leaves (Classic only), bloom bursts & ambient motes
+        if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+            for (leaf in simulation.leaves) {
+                val pos = toScreen(leaf.x, leaf.y)
+                val tint = palette.leafTints[leaf.tintIndex % palette.leafTints.size]
+                drawSculptedLeaf(pos, leaf.size * scale, leaf.angle, tint, scratchPath)
+            }
         }
 
         for (p in simulation.burstPool) {
             if (!p.active) continue
             val progress = (p.age / p.lifetime).coerceIn(0f, 1f)
             val alpha = (1f - progress) * (1f - progress)
-            val sp = seedPaletteFor(p.color)
+            val sp = seedPaletteForWorld(p.color, gameWorld)
             val pos = toScreen(p.x, p.y)
             val r = p.size * scale * (1f - progress * 0.35f)
-            // Concentric soft glow circles (zero per-particle shader allocations)
             drawCircle(
-                color = sp.halo.copy(alpha = alpha * 0.24f),
+                color = sp.halo.copy(alpha = alpha * 0.28f),
                 radius = r * 2.5f,
                 center = pos
             )
             drawCircle(
-                color = sp.halo.copy(alpha = alpha * 0.45f),
+                color = sp.halo.copy(alpha = alpha * 0.50f),
                 radius = r * 1.45f,
                 center = pos
             )
             drawCircle(
-                color = sp.core.copy(alpha = alpha * 0.95f),
+                color = sp.core.copy(alpha = alpha * 0.96f),
                 radius = r,
                 center = pos
             )
         }
 
-        drawAmbientMotes(simulation, palette, particleStyle, t, reducedMotion, scale, scratchPath, ::toScreen)
+        if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+            drawAmbientMotes(simulation, palette, particleStyle, t, reducedMotion, scale, scratchPath, ::toScreen)
+        } else {
+            drawArcadeAmbientParticles(simulation, gameWorld, palette, t, reducedMotion, scale, ::toScreen)
+        }
 
-        // Delicate translucent dragonfly gliding above the pond
+        // Gliding overhead creature (Dragonfly in Classic; Paper Plane / Pixel Bat / Night Bat / UFO in Arcade)
         if (simulation.dragonfly.presenceAlpha > 0.01f) {
-            drawDragonfly(simulation.dragonfly, scale, ::toScreen)
+            if (gameWorld == GameWorld.CLASSIC_GARDEN) {
+                drawDragonfly(simulation.dragonfly, scale, ::toScreen)
+            } else {
+                drawArcadeFlyer(simulation.dragonfly, gameWorld, scale, scratchPath, ::toScreen)
+            }
         }
 
         // Instant touch contact meniscus + live charged-ripple swell & predictive seed aim guides

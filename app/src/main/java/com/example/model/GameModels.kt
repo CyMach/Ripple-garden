@@ -12,6 +12,56 @@ enum class GameMode {
     DAILY_POND
 }
 
+enum class GameWorld(
+    val displayName: String,
+    val gameTitle: String,
+    val tagline: String,
+    val badgeLabel: String,
+    val description: String,
+    val isArcadeWorld: Boolean
+) {
+    ROCKET_TOYBOX(
+        displayName = "Rocket Toybox",
+        gameTitle = "Turbo Rocket Bounce!",
+        tagline = "Bounce toy rockets to the star pads!",
+        badgeLabel = "Kids & Adults",
+        description = "Playful rockets, yellow toy submarines, splash rings & star launchpads for kids and grown-ups.",
+        isArcadeWorld = true
+    ),
+    RETRO_DAVE(
+        displayName = "Retro Dave",
+        gameTitle = "Pixel Dave Pulse",
+        tagline = "Blast gems into the golden trophy!",
+        badgeLabel = "2000s DOS",
+        description = "Classic red-brick dungeon cavern, pixel diamonds, golden chalices & 8-bit shockwaves.",
+        isArcadeWorld = true
+    ),
+    SHADOW_KNIGHT(
+        displayName = "Dark Knight",
+        gameTitle = "Gotham Sonar",
+        tagline = "Send sonar waves across the night!",
+        badgeLabel = "Hero Patrol",
+        description = "Rainy gothic rooftops, spotlight beams, stealth gliders & electric sonar beacons.",
+        isArcadeWorld = true
+    ),
+    SPACE_PINBALL(
+        displayName = "Space Pinball",
+        gameTitle = "Cosmic Pinball 2000",
+        tagline = "Launch chrome spheres into warp bumpers!",
+        badgeLabel = "Neon Arcade",
+        description = "Retro 2000s starfighter arena with chrome orbs, neon bumpers & hyper-warp rings.",
+        isArcadeWorld = true
+    ),
+    CLASSIC_GARDEN(
+        displayName = "Classic Garden",
+        gameTitle = "Ripple Garden",
+        tagline = "Guide each little light home",
+        badgeLabel = "Base Edition",
+        description = "The original serene koi pond with blooming lotus flowers and calm ripples.",
+        isArcadeWorld = false
+    )
+}
+
 enum class PondTheme(
     val displayName: String,
     val subtitle: String,
@@ -207,6 +257,7 @@ data class LevelDefinition(
 
 @Immutable
 data class UserSettings(
+    val gameWorld: GameWorld = GameWorld.ROCKET_TOYBOX,
     val audioMode: AudioMode = AudioMode.MUSIC_AND_EFFECTS,
     val musicVolume: Float = 0.68f,
     val sfxVolume: Float = 0.78f,

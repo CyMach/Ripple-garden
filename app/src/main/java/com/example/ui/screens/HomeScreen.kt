@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
@@ -42,26 +43,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.engine.PondSimulation
 import com.example.model.AudioMode
+import com.example.model.GameWorld
 import com.example.ui.canvas.PondCanvas
-import com.example.ui.theme.MutedMistText
-import com.example.ui.theme.PaleCyanGlow
-import com.example.ui.theme.PondCardBorder
-import com.example.ui.theme.PondCardSurface
-import com.example.ui.theme.SoftLotusPink
-import com.example.ui.theme.SoftMistText
-import com.example.ui.theme.WarmGoldAccent
+import com.example.ui.theme.LocalWorldStyle
+import com.example.ui.theme.worldStyleFor
 import com.example.viewmodel.RippleGardenUiState
 
 @Composable
@@ -81,14 +83,21 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenJournal: () -> Unit,
     onOpenSoundSanctuary: () -> Unit = {},
-    onCycleTheme: () -> Unit
+    onCycleTheme: () -> Unit,
+    onSelectWorld: (GameWorld) -> Unit = {},
+    onOpenWorldsHub: () -> Unit = {}
 ) {
+    val world = uiState.settings.gameWorld
+    val style = LocalWorldStyle.current
+    val copy = style.copy
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // Live interactive animated pond fills the entire backdrop
+        // Live interactive animated world backdrop (same ripple physics!)
         PondCanvas(
             simulation = simulation,
             frameTickProvider = frameTickProvider,
             audioPulseProvider = audioPulseProvider,
+            gameWorld = world,
             theme = uiState.activeTheme,
             flowerStyle = uiState.settings.flowerStyle,
             particleStyle = uiState.settings.particleStyle,
@@ -101,16 +110,16 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Subtle vertical veil so typography stays effortlessly legible while letting the pond shine
+        // Subtle vertical veil so typography stays crisp while letting the live canvas shine
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0x5207141C),
-                            Color(0x1A07141C),
-                            Color(0x70061118)
+                            Color(0x66050B14),
+                            Color(0x1E050B14),
+                            Color(0x88040912)
                         )
                     )
                 )
@@ -122,22 +131,22 @@ fun HomeScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top quiet status bar: total petals + quick theme pill
+            // Top bar: Reward count + Sound + Worlds Gallery / Atmosphere pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                    .widthIn(max = 540.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     onClick = onOpenJournal,
                     shape = CircleShape,
-                    color = PondCardSurface,
-                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.35f)),
+                    color = style.cardSurface,
+                    border = BorderStroke(1.dp, style.highlightAccent.copy(alpha = 0.45f)),
                     modifier = Modifier.testTag("home_journal_button")
                 ) {
                     Row(
@@ -145,16 +154,16 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.LocalFlorist,
-                            contentDescription = "Open Garden Journal",
-                            tint = WarmGoldAccent,
+                            imageVector = style.rewardIcon,
+                            contentDescription = "Open ${copy.journalTitle}",
+                            tint = style.highlightAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "${uiState.progress.totalPetals} / 180",
                             style = MaterialTheme.typography.labelLarge,
-                            color = SoftMistText
+                            color = style.textPrimary
                         )
                     }
                 }
@@ -167,10 +176,10 @@ fun HomeScreen(
                     Surface(
                         onClick = onOpenSoundSanctuary,
                         shape = CircleShape,
-                        color = PondCardSurface,
+                        color = style.cardSurface,
                         border = BorderStroke(
                             1.dp,
-                            if (isSilent) PondCardBorder else PaleCyanGlow.copy(alpha = 0.42f)
+                            if (isSilent) style.cardBorder else style.primaryAccent.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier
                             .size(48.dp)
@@ -180,91 +189,169 @@ fun HomeScreen(
                             Icon(
                                 imageVector = if (isSilent) Icons.Rounded.MusicOff else Icons.Rounded.MusicNote,
                                 contentDescription = stringResource(R.string.btn_sound_sanctuary),
-                                tint = if (isSilent) MutedMistText else PaleCyanGlow,
+                                tint = if (isSilent) style.textMuted else style.primaryAccent,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
-                    Surface(
-                        onClick = onCycleTheme,
-                        shape = CircleShape,
-                        color = PondCardSurface,
-                        border = BorderStroke(1.dp, PondCardBorder),
-                        modifier = Modifier.testTag("home_theme_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    if (!world.isArcadeWorld) {
+                        Surface(
+                            onClick = onCycleTheme,
+                            shape = CircleShape,
+                            color = style.cardSurface,
+                            border = BorderStroke(1.dp, style.cardBorder),
+                            modifier = Modifier.testTag("home_theme_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Palette,
-                                contentDescription = "Switch pond atmosphere",
-                                tint = PaleCyanGlow,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = uiState.activeTheme.displayName,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SoftMistText
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = "Switch pond atmosphere",
+                                    tint = style.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = uiState.activeTheme.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = style.textPrimary
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            onClick = onOpenWorldsHub,
+                            shape = CircleShape,
+                            color = style.cardSurface,
+                            border = BorderStroke(1.dp, style.highlightAccent.copy(alpha = 0.65f)),
+                            modifier = Modifier.testTag("home_worlds_pill_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SportsEsports,
+                                    contentDescription = "Open Arcade Worlds",
+                                    tint = style.highlightAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Worlds",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = style.textPrimary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(38.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Atmospheric serif title with glowing lotus emblem
+            // Hero World Emblem + Dynamic Title & Tagline
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(54.dp)
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(SoftLotusPink.copy(alpha = 0.28f), Color.Transparent)
+                            colors = listOf(style.highlightAccent.copy(alpha = 0.36f), Color.Transparent)
                         ),
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.LocalFlorist,
+                    imageVector = style.emblemIcon,
                     contentDescription = null,
-                    tint = SoftLotusPink.copy(alpha = 0.92f),
-                    modifier = Modifier.size(28.dp)
+                    tint = style.highlightAccent,
+                    modifier = Modifier.size(32.dp)
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.app_name),
+                text = world.gameTitle,
                 style = MaterialTheme.typography.displayLarge,
-                color = SoftMistText,
+                color = style.textPrimary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(R.string.tagline),
+                text = world.tagline,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MutedMistText,
+                color = style.textMuted,
                 textAlign = TextAlign.Center
             )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 1-Tap Game World & Theme Switcher Strip (with custom art thumbnails!)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "CHOOSE YOUR GAME WORLD",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = style.highlightAccent
+                    )
+                    Surface(
+                        onClick = onOpenWorldsHub,
+                        shape = CircleShape,
+                        color = style.cardSurface.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, style.cardBorder),
+                        modifier = Modifier.testTag("home_explore_worlds_button")
+                    ) {
+                        Text(
+                            text = "All 5 Worlds",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = style.primaryAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GameWorld.entries.forEach { candidate ->
+                        WorldQuickChip(
+                            world = candidate,
+                            selected = candidate == world,
+                            onClick = { onSelectWorld(candidate) }
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.weight(1f, fill = true))
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Centered thumb-reachable controls
+            // Centered thumb-reachable gameplay controls
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 440.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                // Primary CTA: Continue
                 val continueLabel = if (uiState.progress.completedLevels.isEmpty()) {
-                    "Begin Pond 1"
+                    "Play ${copy.unitLabel} 1"
                 } else {
-                    "Continue  •  Pond ${uiState.progress.currentLevel}"
+                    "Continue  •  ${copy.unitLabel} ${uiState.progress.currentLevel}"
                 }
 
                 Button(
@@ -273,17 +360,17 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .height(58.dp)
                         .testTag("home_continue_button"),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(style.buttonRadius),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PaleCyanGlow.copy(alpha = 0.90f),
-                        contentColor = Color(0xFF0A242B)
+                        containerColor = style.ctaContainer,
+                        contentColor = style.ctaContent
                     ),
                     contentPadding = PaddingValues(horizontal = 24.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -299,51 +386,51 @@ fun HomeScreen(
                     ""
                 }
                 HomeModeCard(
-                    title = if (dailyDoneToday) "Daily Pond  •  Bloomed" else "Daily Pond",
+                    title = if (dailyDoneToday) copy.dailyModeDoneTitle else copy.dailyModeTitle,
                     subtitle = when {
-                        dailyDoneToday -> "Today's ritual complete$streakSuffix • ${uiState.progress.totalDailyBlooms} total"
-                        uiState.progress.totalDailyBlooms > 0 -> "Fresh chime pond today$streakSuffix • ${uiState.progress.totalDailyBlooms} bloomed"
-                        else -> "A fresh free pond with lotus bells every day"
+                        dailyDoneToday -> "Today's challenge complete$streakSuffix • ${uiState.progress.totalDailyBlooms} total"
+                        uiState.progress.totalDailyBlooms > 0 -> "Fresh daily challenge$streakSuffix • ${uiState.progress.totalDailyBlooms} won"
+                        else -> copy.dailyModeSubtitle
                     },
                     icon = Icons.Rounded.WbSunny,
-                    accent = WarmGoldAccent,
+                    accent = style.highlightAccent,
                     testTag = "home_daily_pond_button",
                     onClick = onOpenDailyPond
                 )
 
                 HomeModeCard(
-                    title = stringResource(R.string.btn_puzzle_garden),
-                    subtitle = "${uiState.progress.completedLevels.size} of 60 ponds bloomed",
+                    title = copy.puzzleModeTitle,
+                    subtitle = "${uiState.progress.completedLevels.size} of 60 ${copy.unitPlural} cleared",
                     icon = Icons.Rounded.GridView,
-                    accent = SoftLotusPink,
+                    accent = style.secondaryAccent,
                     testTag = "home_puzzle_garden_button",
                     onClick = onOpenPuzzleGarden
                 )
 
                 HomeModeCard(
-                    title = stringResource(R.string.btn_free_pond),
-                    subtitle = "Open sandbox • ripples, seeds & calm",
+                    title = copy.freeModeTitle,
+                    subtitle = copy.freeModeSubtitle,
                     icon = Icons.Rounded.WaterDrop,
-                    accent = PaleCyanGlow,
+                    accent = style.primaryAccent,
                     testTag = "home_free_pond_button",
                     onClick = onOpenFreePond
                 )
 
                 val endlessUnlocked = uiState.entitlements.hasFullGarden
                 HomeModeCard(
-                    title = stringResource(R.string.btn_endless_garden),
+                    title = copy.endlessModeTitle,
                     subtitle = when {
-                        !endlessUnlocked -> "Included in Full Garden Unlock"
+                        !endlessUnlocked -> "Included in Full Unlock Pack"
                         uiState.progress.highestEndlessStage > 0 -> "Highest stage: ${uiState.progress.highestEndlessStage}"
-                        else -> "Infinite gently shifting ponds"
+                        else -> copy.endlessModeSubtitle
                     },
                     icon = if (endlessUnlocked) Icons.Rounded.AllInclusive else Icons.Rounded.Lock,
-                    accent = WarmGoldAccent,
+                    accent = style.highlightAccent,
                     testTag = "home_endless_garden_button",
                     onClick = onOpenEndlessGarden
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -351,9 +438,9 @@ fun HomeScreen(
                 ) {
                     Surface(
                         onClick = onOpenStore,
-                        shape = RoundedCornerShape(20.dp),
-                        color = PondCardSurface.copy(alpha = 0.76f),
-                        border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.42f)),
+                        shape = RoundedCornerShape(style.buttonRadius),
+                        color = style.cardSurface.copy(alpha = 0.82f),
+                        border = BorderStroke(1.dp, style.highlightAccent.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
@@ -367,23 +454,23 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Spa,
                                 contentDescription = null,
-                                tint = WarmGoldAccent,
+                                tint = style.highlightAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Sanctuary",
+                                text = if (world.isArcadeWorld) "Unlock 60" else "Sanctuary",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SoftMistText
+                                color = style.textPrimary
                             )
                         }
                     }
 
                     Surface(
                         onClick = onOpenSettings,
-                        shape = RoundedCornerShape(20.dp),
-                        color = PondCardSurface.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, PondCardBorder),
+                        shape = RoundedCornerShape(style.buttonRadius),
+                        color = style.cardSurface.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, style.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
@@ -397,14 +484,14 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = null,
-                                tint = MutedMistText,
+                                tint = style.textMuted,
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.btn_settings),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SoftMistText
+                                color = style.textPrimary
                             )
                         }
                     }
@@ -412,6 +499,79 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun WorldQuickChip(
+    world: GameWorld,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val itemStyle = remember(world) { worldStyleFor(world) }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = itemStyle.cardSurface,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) itemStyle.highlightAccent else itemStyle.cardBorder
+        ),
+        modifier = Modifier
+            .width(126.dp)
+            .height(82.dp)
+            .testTag("home_world_chip_${world.name.lowercase()}")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = itemStyle.bannerRes),
+                contentDescription = world.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(16.dp))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x28000000),
+                                Color(0xCC060C18)
+                            )
+                        )
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = itemStyle.emblemIcon,
+                        contentDescription = null,
+                        tint = itemStyle.highlightAccent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = world.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = if (selected) "Active" else world.badgeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) itemStyle.highlightAccent else Color(0xCCF0F6FF),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -425,11 +585,12 @@ private fun HomeModeCard(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val style = LocalWorldStyle.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        color = PondCardSurface,
-        border = BorderStroke(1.dp, PondCardBorder),
+        shape = RoundedCornerShape(style.cardRadius),
+        color = style.cardSurface,
+        border = BorderStroke(1.dp, style.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -437,13 +598,13 @@ private fun HomeModeCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .background(accent.copy(alpha = 0.16f), CircleShape),
+                    .background(accent.copy(alpha = 0.18f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -458,12 +619,12 @@ private fun HomeModeCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SoftMistText
+                    color = style.textPrimary
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MutedMistText
+                    color = style.textMuted
                 )
             }
         }

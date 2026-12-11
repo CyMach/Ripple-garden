@@ -36,6 +36,7 @@ import com.example.ui.screens.LevelSelectScreen
 import com.example.ui.screens.SanctuaryStoreScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SoundSanctuaryOverlay
+import com.example.ui.screens.WorldsHubScreen
 import com.example.ui.theme.RippleGardenTheme
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.RippleGardenViewModel
@@ -48,9 +49,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
-            RippleGardenTheme {
-                RippleGardenApp()
-            }
+            RippleGardenApp()
         }
     }
 }
@@ -114,127 +113,150 @@ fun RippleGardenApp(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Crossfade(
-            targetState = uiState.screen,
-            animationSpec = tween(durationMillis = if (uiState.settings.reducedMotion) 120 else 260),
-            label = "screen_crossfade"
-        ) { screen ->
-            when (screen) {
-                AppScreen.HOME -> HomeScreen(
+    RippleGardenTheme(gameWorld = uiState.settings.gameWorld) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Crossfade(
+                targetState = uiState.screen,
+                animationSpec = tween(durationMillis = if (uiState.settings.reducedMotion) 120 else 260),
+                label = "screen_crossfade"
+            ) { screen ->
+                when (screen) {
+                    AppScreen.HOME -> HomeScreen(
+                        uiState = uiState,
+                        simulation = viewModel.simulation,
+                        frameTickProvider = frameTickProvider,
+                        audioPulseProvider = audioPulseProvider,
+                        onPondTap = viewModel::onPondTapped,
+                        onPondSkim = viewModel::onPondSkimmed,
+                        onContinue = viewModel::continueJourney,
+                        onOpenDailyPond = viewModel::startDailyPond,
+                        onOpenPuzzleGarden = viewModel::openLevelSelect,
+                        onOpenFreePond = viewModel::startFreePond,
+                        onOpenEndlessGarden = { viewModel.startEndlessGarden() },
+                        onOpenStore = { viewModel.openStore(AppScreen.HOME) },
+                        onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
+                        onOpenJournal = viewModel::openJournal,
+                        onOpenSoundSanctuary = viewModel::openSoundSanctuary,
+                        onCycleTheme = viewModel::cycleHomeTheme,
+                        onSelectWorld = viewModel::selectGameWorld,
+                        onOpenWorldsHub = { viewModel.openWorldsHub(AppScreen.HOME) }
+                    )
+
+                    AppScreen.WORLDS -> WorldsHubScreen(
+                        activeWorld = uiState.settings.gameWorld,
+                        onBack = viewModel::closeWorldsHub,
+                        onSelectWorld = viewModel::selectGameWorld,
+                        onSelectAndPlay = { world ->
+                            viewModel.selectGameWorld(world)
+                            viewModel.continueJourney()
+                        }
+                    )
+
+                    AppScreen.LEVEL_SELECT -> LevelSelectScreen(
+                        uiState = uiState,
+                        onBack = viewModel::navigateHome,
+                        onSelectLevel = viewModel::startPuzzleLevel,
+                        onOpenStore = { viewModel.openStore(AppScreen.LEVEL_SELECT) },
+                        onOpenJournal = viewModel::openJournal
+                    )
+
+                    AppScreen.GAME -> GameScreen(
+                        uiState = uiState,
+                        simulation = viewModel.simulation,
+                        frameTickProvider = frameTickProvider,
+                        audioPulseProvider = audioPulseProvider,
+                        onPondTap = viewModel::onPondTapped,
+                        onPondSkim = viewModel::onPondSkimmed,
+                        onTouchContact = viewModel::onPondTouchContact,
+                        onChargePeak = viewModel::onPondChargePeak,
+                        onBack = viewModel::navigateHome,
+                        onUndo = viewModel::undoRipple,
+                        onReset = viewModel::resetCurrentPond,
+                        onHint = viewModel::requestHint,
+                        onTogglePause = viewModel::togglePause,
+                        onOpenSoundSanctuary = viewModel::openSoundSanctuary,
+                        onOpenSettings = { viewModel.openSettings(AppScreen.GAME) },
+                        onOpenWorldsHub = { viewModel.openWorldsHub(AppScreen.GAME) },
+                        onNextLevel = viewModel::nextLevelOrStage,
+                        onSelectFreePondTool = viewModel::selectFreePondTool,
+                        onToggleSoftRain = viewModel::toggleFreePondSoftRain,
+                        onCycleFreePondTheme = {
+                            if (uiState.settings.gameWorld.isArcadeWorld) {
+                                viewModel.cycleGameWorld()
+                            } else {
+                                viewModel.cycleFreePondTheme()
+                            }
+                        }
+                    )
+
+                    AppScreen.SETTINGS -> SettingsScreen(
+                        uiState = uiState,
+                        onBack = viewModel::closeSettings,
+                        onGameWorldChange = viewModel::selectGameWorld,
+                        onOpenWorldsHub = { viewModel.openWorldsHub(AppScreen.SETTINGS) },
+                        onAudioModeChange = viewModel::setAudioMode,
+                        onAcousticEnsembleChange = viewModel::setAcousticEnsemble,
+                        onPreviewHarmony = viewModel::previewHarmonyChord,
+                        onMusicVolumeChange = viewModel::previewMusicVolume,
+                        onSfxVolumeChange = viewModel::previewSfxVolume,
+                        onAmbientVolumeChange = viewModel::previewAmbientVolume,
+                        onVolumeCommit = viewModel::commitVolumeSettings,
+                        onHapticsChange = viewModel::setHapticsEnabled,
+                        onReducedMotionChange = viewModel::setReducedMotion,
+                        onHighContrastChange = viewModel::setHighContrast,
+                        onBatterySaverChange = viewModel::setBatterySaver30Fps,
+                        onThemeChange = viewModel::setPreferredTheme,
+                        onFlowerStyleChange = viewModel::setFlowerStyle,
+                        onParticleStyleChange = viewModel::setParticleStyle,
+                        onKoiStyleChange = viewModel::setKoiStyle,
+                        onSoundscapeStyleChange = viewModel::setSoundscapeStyle,
+                        onOpenStore = { viewModel.openStore(AppScreen.SETTINGS) },
+                        onResetProgress = viewModel::resetProgress,
+                        onToggleDebugPreviewProduct = viewModel::toggleDebugPreviewProduct,
+                        onClearDebugPreviewProducts = viewModel::clearDebugPreviewProducts
+                    )
+
+                    AppScreen.STORE -> SanctuaryStoreScreen(
+                        uiState = uiState,
+                        onBack = viewModel::closeStore,
+                        onPurchase = { product -> viewModel.purchaseProduct(activity, product) },
+                        onRestorePurchases = viewModel::restorePurchases,
+                        onDismissMessage = viewModel::dismissBillingMessage
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = uiState.showJournalSheet,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(180))
+            ) {
+                GardenJournalOverlay(
                     uiState = uiState,
-                    simulation = viewModel.simulation,
-                    frameTickProvider = frameTickProvider,
+                    onDismiss = viewModel::closeJournal,
+                    onSelectFlowerStyle = viewModel::setFlowerStyle,
+                    onSelectParticleStyle = viewModel::setParticleStyle
+                )
+            }
+
+            AnimatedVisibility(
+                visible = uiState.showSoundSanctuary,
+                enter = fadeIn(tween(200)),
+                exit = fadeOut(tween(180))
+            ) {
+                SoundSanctuaryOverlay(
+                    uiState = uiState,
                     audioPulseProvider = audioPulseProvider,
-                    onPondTap = viewModel::onPondTapped,
-                    onPondSkim = viewModel::onPondSkimmed,
-                    onContinue = viewModel::continueJourney,
-                    onOpenDailyPond = viewModel::startDailyPond,
-                    onOpenPuzzleGarden = viewModel::openLevelSelect,
-                    onOpenFreePond = viewModel::startFreePond,
-                    onOpenEndlessGarden = { viewModel.startEndlessGarden() },
-                    onOpenStore = { viewModel.openStore(AppScreen.HOME) },
-                    onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
-                    onOpenJournal = viewModel::openJournal,
-                    onOpenSoundSanctuary = viewModel::openSoundSanctuary,
-                    onCycleTheme = viewModel::cycleHomeTheme
-                )
-
-                AppScreen.LEVEL_SELECT -> LevelSelectScreen(
-                    uiState = uiState,
-                    onBack = viewModel::navigateHome,
-                    onSelectLevel = viewModel::startPuzzleLevel,
-                    onOpenStore = { viewModel.openStore(AppScreen.LEVEL_SELECT) },
-                    onOpenJournal = viewModel::openJournal
-                )
-
-                AppScreen.GAME -> GameScreen(
-                    uiState = uiState,
-                    simulation = viewModel.simulation,
-                    frameTickProvider = frameTickProvider,
-                    audioPulseProvider = audioPulseProvider,
-                    onPondTap = viewModel::onPondTapped,
-                    onPondSkim = viewModel::onPondSkimmed,
-                    onTouchContact = viewModel::onPondTouchContact,
-                    onChargePeak = viewModel::onPondChargePeak,
-                    onBack = viewModel::navigateHome,
-                    onUndo = viewModel::undoRipple,
-                    onReset = viewModel::resetCurrentPond,
-                    onHint = viewModel::requestHint,
-                    onTogglePause = viewModel::togglePause,
-                    onOpenSoundSanctuary = viewModel::openSoundSanctuary,
-                    onOpenSettings = { viewModel.openSettings(AppScreen.GAME) },
-                    onNextLevel = viewModel::nextLevelOrStage,
-                    onSelectFreePondTool = viewModel::selectFreePondTool,
-                    onToggleSoftRain = viewModel::toggleFreePondSoftRain,
-                    onCycleFreePondTheme = viewModel::cycleFreePondTheme
-                )
-
-                AppScreen.SETTINGS -> SettingsScreen(
-                    uiState = uiState,
-                    onBack = viewModel::closeSettings,
+                    onDismiss = viewModel::closeSoundSanctuary,
                     onAudioModeChange = viewModel::setAudioMode,
-                    onAcousticEnsembleChange = viewModel::setAcousticEnsemble,
-                    onPreviewHarmony = viewModel::previewHarmonyChord,
+                    onEnsembleChange = viewModel::setAcousticEnsemble,
                     onMusicVolumeChange = viewModel::previewMusicVolume,
                     onSfxVolumeChange = viewModel::previewSfxVolume,
                     onAmbientVolumeChange = viewModel::previewAmbientVolume,
                     onVolumeCommit = viewModel::commitVolumeSettings,
-                    onHapticsChange = viewModel::setHapticsEnabled,
-                    onReducedMotionChange = viewModel::setReducedMotion,
-                    onHighContrastChange = viewModel::setHighContrast,
-                    onBatterySaverChange = viewModel::setBatterySaver30Fps,
-                    onThemeChange = viewModel::setPreferredTheme,
-                    onFlowerStyleChange = viewModel::setFlowerStyle,
-                    onParticleStyleChange = viewModel::setParticleStyle,
-                    onKoiStyleChange = viewModel::setKoiStyle,
-                    onSoundscapeStyleChange = viewModel::setSoundscapeStyle,
-                    onOpenStore = { viewModel.openStore(AppScreen.SETTINGS) },
-                    onResetProgress = viewModel::resetProgress,
-                    onToggleDebugPreviewProduct = viewModel::toggleDebugPreviewProduct,
-                    onClearDebugPreviewProducts = viewModel::clearDebugPreviewProducts
-                )
-
-                AppScreen.STORE -> SanctuaryStoreScreen(
-                    uiState = uiState,
-                    onBack = viewModel::closeStore,
-                    onPurchase = { product -> viewModel.purchaseProduct(activity, product) },
-                    onRestorePurchases = viewModel::restorePurchases,
-                    onDismissMessage = viewModel::dismissBillingMessage
+                    onPreviewChord = viewModel::previewHarmonyChord
                 )
             }
-        }
-
-        AnimatedVisibility(
-            visible = uiState.showJournalSheet,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(180))
-        ) {
-            GardenJournalOverlay(
-                uiState = uiState,
-                onDismiss = viewModel::closeJournal,
-                onSelectFlowerStyle = viewModel::setFlowerStyle,
-                onSelectParticleStyle = viewModel::setParticleStyle
-            )
-        }
-
-        AnimatedVisibility(
-            visible = uiState.showSoundSanctuary,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(180))
-        ) {
-            SoundSanctuaryOverlay(
-                uiState = uiState,
-                audioPulseProvider = audioPulseProvider,
-                onDismiss = viewModel::closeSoundSanctuary,
-                onAudioModeChange = viewModel::setAudioMode,
-                onEnsembleChange = viewModel::setAcousticEnsemble,
-                onMusicVolumeChange = viewModel::previewMusicVolume,
-                onSfxVolumeChange = viewModel::previewSfxVolume,
-                onAmbientVolumeChange = viewModel::previewAmbientVolume,
-                onVolumeCommit = viewModel::commitVolumeSettings,
-                onPreviewChord = viewModel::previewHarmonyChord
-            )
         }
     }
 }

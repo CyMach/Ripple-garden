@@ -45,6 +45,7 @@ import com.example.R
 import com.example.data.LevelCatalog
 import com.example.model.LevelDefinition
 import com.example.model.PondTheme
+import com.example.ui.theme.LocalWorldStyle
 import com.example.ui.theme.MutedLavenderGlow
 import com.example.ui.theme.MutedMistText
 import com.example.ui.theme.PaleCyanGlow
@@ -75,44 +76,48 @@ fun LevelSelectScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    val chapters = remember {
+    val style = LocalWorldStyle.current
+    val copy = style.copy
+    val isArcade = style.world.isArcadeWorld
+
+    val chapters = remember(isArcade) {
         listOf(
             ChapterSpec(
                 key = "MORNING",
-                title = PondTheme.MORNING.displayName,
-                subtitle = PondTheme.MORNING.subtitle,
+                title = if (isArcade) "World 1 • Launch Zone" else PondTheme.MORNING.displayName,
+                subtitle = if (isArcade) "Free starter stages • master the wave boost" else PondTheme.MORNING.subtitle,
                 levels = LevelCatalog.levels.filter { it.id in 1..10 },
                 accent = WarmGoldAccent,
                 isFreeChapter = true
             ),
             ChapterSpec(
                 key = "TWILIGHT",
-                title = PondTheme.TWILIGHT.displayName,
-                subtitle = PondTheme.TWILIGHT.subtitle,
+                title = if (isArcade) "World 2 • Turbo Streams" else PondTheme.TWILIGHT.displayName,
+                subtitle = if (isArcade) "Speed lanes, moving bumpers & bounce tricks" else PondTheme.TWILIGHT.subtitle,
                 levels = LevelCatalog.levels.filter { it.id in 11..20 },
                 accent = MutedLavenderGlow,
                 isFreeChapter = false
             ),
             ChapterSpec(
                 key = "MOONLIT",
-                title = PondTheme.MOONLIT.displayName,
-                subtitle = PondTheme.MOONLIT.subtitle,
+                title = if (isArcade) "World 3 • Night Ops" else PondTheme.MOONLIT.displayName,
+                subtitle = if (isArcade) "Glow relays & precision bank shots" else PondTheme.MOONLIT.subtitle,
                 levels = LevelCatalog.levels.filter { it.id in 21..30 },
                 accent = PaleCyanGlow,
                 isFreeChapter = false
             ),
             ChapterSpec(
                 key = "SANCTUARY",
-                title = "Starlight Sanctuary",
-                subtitle = "Golden resonance bells & synchronized echo waves",
+                title = if (isArcade) "World 4 • Chain Arena" else "Starlight Sanctuary",
+                subtitle = if (isArcade) "Bonus bells & synchronized echo shockwaves" else "Golden resonance bells & synchronized echo waves",
                 levels = LevelCatalog.levels.filter { it.id in 31..45 },
                 accent = SoftLotusPink,
                 isFreeChapter = false
             ),
             ChapterSpec(
                 key = "LANTERNS",
-                title = "Whispering Lanterns",
-                subtitle = "Swirling eddies, orbital arcs & grand zen ponds",
+                title = if (isArcade) "World 5 • Mega Vortex" else "Whispering Lanterns",
+                subtitle = if (isArcade) "Swirling gravity vortices & master challenges" else "Swirling eddies, orbital arcs & grand zen ponds",
                 levels = LevelCatalog.levels.filter { it.id in 46..60 },
                 accent = WarmGoldAccent,
                 isFreeChapter = false
@@ -126,9 +131,9 @@ fun LevelSelectScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF173342),
-                        Color(0xFF0E212E),
-                        Color(0xFF08141E)
+                        style.screenBgTop,
+                        style.screenBgMid,
+                        style.screenBgBottom
                     )
                 )
             )
@@ -169,22 +174,22 @@ fun LevelSelectScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = stringResource(R.string.btn_puzzle_garden),
+                        text = copy.puzzleModeTitle,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SoftMistText
+                        color = style.textPrimary
                     )
                     Text(
-                        text = "${uiState.progress.completedLevels.size} of 60 ponds complete",
+                        text = "${uiState.progress.completedLevels.size} of 60 ${copy.unitPlural} cleared",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MutedMistText
+                        color = style.textMuted
                     )
                 }
 
                 Surface(
                     onClick = onOpenJournal,
                     shape = CircleShape,
-                    color = PondCardSurface,
-                    border = BorderStroke(1.dp, WarmGoldAccent.copy(alpha = 0.35f)),
+                    color = style.cardSurface,
+                    border = BorderStroke(1.dp, style.highlightAccent.copy(alpha = 0.45f)),
                     modifier = Modifier.testTag("level_select_journal_button")
                 ) {
                     Row(
@@ -192,16 +197,16 @@ fun LevelSelectScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.LocalFlorist,
-                            contentDescription = "Open Garden Journal",
-                            tint = WarmGoldAccent,
+                            imageVector = style.rewardIcon,
+                            contentDescription = "Open ${copy.journalTitle}",
+                            tint = style.highlightAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${uiState.progress.totalPetals}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = SoftMistText
+                            color = style.textPrimary
                         )
                     }
                 }
@@ -393,12 +398,13 @@ private fun LevelTile(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val tileStyle = LocalWorldStyle.current
                     for (p in 1..3) {
                         Icon(
-                            imageVector = Icons.Rounded.LocalFlorist,
+                            imageVector = tileStyle.rewardIcon,
                             contentDescription = null,
                             tint = if (p <= petals) {
-                                if (p == 2) SoftLotusPink else WarmGoldAccent
+                                if (p == 2) tileStyle.secondaryAccent else tileStyle.highlightAccent
                             } else {
                                 Color(0x30FFFFFF)
                             },

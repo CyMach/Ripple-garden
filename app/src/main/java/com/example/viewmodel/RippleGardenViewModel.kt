@@ -23,6 +23,7 @@ import com.example.model.FlowerStyle
 import com.example.model.FreePondTool
 import com.example.model.GameMode
 import com.example.model.GameProgress
+import com.example.model.GameWorld
 import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
@@ -30,6 +31,7 @@ import com.example.model.SimulationEvent
 import com.example.model.SoundscapeStyle
 import com.example.model.StoreProduct
 import com.example.model.UserSettings
+import com.example.ui.theme.worldStyleFor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,7 @@ import kotlinx.coroutines.launch
 
 enum class AppScreen {
     HOME,
+    WORLDS,
     LEVEL_SELECT,
     GAME,
     SETTINGS,
@@ -62,6 +65,7 @@ data class RippleGardenUiState(
     val screen: AppScreen = AppScreen.HOME,
     val returnScreenFromSettings: AppScreen = AppScreen.HOME,
     val returnScreenFromStore: AppScreen = AppScreen.HOME,
+    val returnScreenFromWorlds: AppScreen = AppScreen.HOME,
     val mode: GameMode = GameMode.PUZZLE,
     val activeTheme: PondTheme = PondTheme.TWILIGHT,
     val activeLevelId: Int = 1,
@@ -197,7 +201,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         if (appInBackground || state.isPaused ||
             state.screen == AppScreen.SETTINGS ||
             state.screen == AppScreen.LEVEL_SELECT ||
-            state.screen == AppScreen.STORE
+            state.screen == AppScreen.STORE ||
+            state.screen == AppScreen.WORLDS
         ) {
             return
         }
@@ -231,6 +236,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         audioEngine.updateMusicContext(
             MusicContext(
                 theme = state.activeTheme,
+                gameWorld = state.settings.gameWorld,
                 bloomProgress = simulation.bloomProgressRatio,
                 pondActivity = simulation.currentMusicActivity,
                 harmonicTension = simulation.currentMusicTension,
@@ -283,7 +289,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     }
                     if (event.harmonicChain >= 2) {
                         viewModelScope.launch { repository.recordHarmonicBloom() }
-                        showHarmonicBanner("Harmonic Bloom ×${event.harmonicChain}")
+                        val comboLabel = worldStyleFor(state.settings.gameWorld).copy.harmonicComboLabel
+                        showHarmonicBanner("$comboLabel ×${event.harmonicChain}")
                     }
                     syncMusicContext()
                 }
@@ -434,6 +441,45 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             )
         }
         syncMusicContext()
+    }
+
+    fun openWorldsHub(fromScreen: AppScreen = _uiState.value.screen) {
+        audioEngine.playUiTap()
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.WORLDS,
+                returnScreenFromWorlds = if (fromScreen == AppScreen.WORLDS) AppScreen.HOME else fromScreen,
+                isPaused = false,
+                showJournalSheet = false,
+                showSoundSanctuary = false
+            )
+        }
+        syncMusicContext()
+    }
+
+    fun closeWorldsHub() {
+        audioEngine.playUiTap()
+        val target = _uiState.value.returnScreenFromWorlds
+        _uiState.update { it.copy(screen = target) }
+        syncMusicContext()
+    }
+
+    fun selectGameWorld(world: GameWorld) {
+        audioEngine.playUiTap()
+        val updatedSettings = _uiState.value.settings.copy(gameWorld = world)
+        audioEngine.updateSettings(updatedSettings)
+        _uiState.update { it.copy(settings = updatedSettings) }
+        syncMusicContext()
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(gameWorld = world) }
+        }
+    }
+
+    fun cycleGameWorld() {
+        val current = _uiState.value.settings.gameWorld
+        val all = GameWorld.entries
+        val next = all[(all.indexOf(current) + 1) % all.size]
+        selectGameWorld(next)
     }
 
     fun openJournal() {
