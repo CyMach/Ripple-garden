@@ -77,8 +77,8 @@ internal fun DrawScope.drawArcadeWorldBackdropDetails(
             )
         }
 
-        GameWorld.RETRO_DAVE -> {
-            // Classic 2000s DOS dungeon stone tile grid
+        GameWorld.RETRO_CAVERN -> {
+            // Classic 16-bit dungeon stone tile grid
             val cell = (size.minDimension / 11f).coerceAtLeast(32f)
             val cols = (size.width / cell).toInt() + 1
             val rows = (size.height / cell).toInt() + 1
@@ -125,8 +125,8 @@ internal fun DrawScope.drawArcadeWorldBackdropDetails(
             drawCircle(color = Color(0x20FF8822), radius = torchR, center = Offset(size.width * 0.90f, size.height * 0.16f))
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
-            // Tactical Gotham rooftop blueprint grid
+        GameWorld.NIGHT_OWL -> {
+            // Tactical midnight rooftop blueprint grid
             val gridStep = (size.minDimension / 9f).coerceAtLeast(38f)
             var gx = 0f
             while (gx < size.width) {
@@ -139,7 +139,7 @@ internal fun DrawScope.drawArcadeWorldBackdropDetails(
                 gy += gridStep
             }
 
-            // Sweeping golden Bat-Signal searchlight cones across the night sky
+            // Sweeping golden clocktower searchlight cone across the night sky
             val sweep1 = sin(time * 0.35f * speed) * size.width * 0.26f
             val origin1 = Offset(size.width * 0.16f, size.height * 1.04f)
             val target1 = Offset(size.width * 0.52f + sweep1, size.height * 0.16f)
@@ -154,10 +154,10 @@ internal fun DrawScope.drawArcadeWorldBackdropDetails(
                 radius = size.minDimension * (0.19f + audioPulse * 0.03f),
                 center = target1
             )
-            // Subtle bat-emblem shadow inside the spotlight disk
-            drawBatSilhouette(target1, size.minDimension * 0.075f, Color(0x28080B12), path)
+            // Subtle night-owl emblem shadow inside the spotlight disk
+            drawOwlSilhouette(target1, size.minDimension * 0.075f, Color(0x28080B12), path)
 
-            // Diagonal Gotham night rain streaks
+            // Diagonal midnight city rain streaks
             if (!reducedMotion) {
                 for (i in 0 until 14) {
                     val rx = ((i * 97f + time * 85f) % (size.width + 60f)) - 30f
@@ -174,7 +174,7 @@ internal fun DrawScope.drawArcadeWorldBackdropDetails(
         }
 
         GameWorld.SPACE_PINBALL -> {
-            // Retro 2000s Space Pinball synthwave grid & glowing neon rails
+            // Retro Cosmic Pinball synthwave grid & glowing neon rails
             val railW = 6f
             drawLine(
                 color = Color(0x5500F5FF),
@@ -276,7 +276,7 @@ internal fun DrawScope.drawArcadeBackgroundCruiser(
             }
         }
 
-        GameWorld.RETRO_DAVE -> {
+        GameWorld.RETRO_CAVERN -> {
             // Chunky 8-bit Pixel Dungeon Slime / Cave Cruiser made of crisp blocks
             val primary = when (koi.variant % 3) {
                 0 -> Color(0xFFFF4242)
@@ -301,8 +301,8 @@ internal fun DrawScope.drawArcadeBackgroundCruiser(
             )
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
-            // Sleek Stealth Bat-Glider / Batwing cruising beneath the rooftops
+        GameWorld.NIGHT_OWL -> {
+            // Sleek Stealth Owl-Glider cruising beneath the rooftops
             rotate(degrees = angleDeg, pivot = neck) {
                 // Cyan afterburner trail
                 drawLine(
@@ -429,8 +429,8 @@ internal fun DrawScope.drawArcadeObstacle(
             }
         }
 
-        GameWorld.RETRO_DAVE -> {
-            // Classic Dangerous Dave Red Brick Block with crisp mortar lines!
+        GameWorld.RETRO_CAVERN -> {
+            // Classic Retro Red Brick Block with crisp mortar lines!
             val half = r * 0.92f
             drawRect(
                 color = Color(0x66000000),
@@ -461,8 +461,8 @@ internal fun DrawScope.drawArcadeObstacle(
             )
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
-            // Octagonal Armored Wayne-Tech Gothic Pillar with yellow tactical chevrons
+        GameWorld.NIGHT_OWL -> {
+            // Octagonal Armored Art-Deco Rooftop Pillar with yellow tactical chevrons
             path.reset()
             for (i in 0 until 8) {
                 val a = (i * 45f + 22.5f) * (PI.toFloat() / 180f)
@@ -539,7 +539,7 @@ internal fun DrawScope.drawArcadePlatform(
             drawCircle(Color(0x66FFFFFF), r * 0.85f, center, style = Stroke(width = 2.2f))
         }
 
-        GameWorld.RETRO_DAVE -> {
+        GameWorld.RETRO_CAVERN -> {
             // Wooden Dungeon Crate Platform
             val half = r * 0.86f
             drawRect(Color(0xFF5A3719), Offset(center.x - half, center.y - half), Size(half * 2f, half * 2f))
@@ -548,7 +548,7 @@ internal fun DrawScope.drawArcadePlatform(
             drawLine(Color(0xFF5A3719), Offset(center.x + half - 4f, center.y - half + 4f), Offset(center.x - half + 4f, center.y + half - 4f), 3f)
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
+        GameWorld.NIGHT_OWL -> {
             // Tactical Rooftop Helipad Shield
             drawCircle(Color(0xFF1F2B40), r, center)
             drawCircle(Color(0xAAFFD600), r * 0.92f, center, style = Stroke(width = 2.4f))
@@ -596,7 +596,7 @@ internal fun DrawScope.drawArcadeTarget(
             center = center,
             style = Stroke(
                 width = 2.8f,
-                pathEffect = if (world == GameWorld.RETRO_DAVE) pixelDashEffect else null
+                pathEffect = if (world == GameWorld.RETRO_CAVERN) pixelDashEffect else null
             )
         )
     } else {
@@ -619,7 +619,7 @@ internal fun DrawScope.drawArcadeTarget(
             drawCircle(Color.White.copy(alpha = 0.92f), captureR * 0.12f, center)
         }
 
-        GameWorld.RETRO_DAVE -> {
+        GameWorld.RETRO_CAVERN -> {
             // Iconic Golden Pixel Trophy Chalice inside arcade frame!
             val boxR = captureR * 0.76f
             drawRect(
@@ -648,8 +648,8 @@ internal fun DrawScope.drawArcadeTarget(
             drawRect(Color.White.copy(alpha = 0.88f), Offset(center.x - s * 0.34f, center.y - s * 0.46f), Size(s * 0.18f, s * 0.24f))
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
-            // Gotham Bat-Signal Beacon Landing Pad!
+        GameWorld.NIGHT_OWL -> {
+            // Clocktower Owl-Signal Beacon Landing Pad!
             drawCircle(Color(0xFF0C1220), captureR * 0.84f, center)
             drawCircle(
                 color = sp.halo.copy(alpha = (0.78f + bloom * 0.22f) * awaken),
@@ -663,12 +663,13 @@ internal fun DrawScope.drawArcadeTarget(
                 radius = captureR * (0.64f + bloom * 0.12f),
                 center = center
             )
-            // Bold stylized Bat-Emblem silhouette in the center!
-            drawBatSilhouette(
+            // Bold stylized Night Owl emblem silhouette in the center!
+            drawOwlSilhouette(
                 center = center,
                 radius = captureR * (0.48f + bloom * 0.14f),
                 color = if (flower.isBloomed) Color(0xFF0B0E14) else sp.core.copy(alpha = 0.94f * awaken),
-                path = path
+                path = path,
+                eyeColor = if (flower.isBloomed) sp.halo else Color(0xFF0B0E14)
             )
         }
 
@@ -743,7 +744,7 @@ internal fun DrawScope.drawArcadeOrb(
         val a = toScreen(seed.trailX[idxA], seed.trailY[idxA])
         val b = toScreen(seed.trailX[idxB], seed.trailY[idxB])
         val frac = 1f - (i.toFloat() / count)
-        if (world == GameWorld.RETRO_DAVE) {
+        if (world == GameWorld.RETRO_CAVERN) {
             if (i % 2 == 0) {
                 val sq = (seed.radius * scale * 0.62f * frac).coerceAtLeast(3f)
                 drawRect(
@@ -817,8 +818,8 @@ internal fun DrawScope.drawArcadeOrb(
             }
         }
 
-        GameWorld.RETRO_DAVE -> {
-            // Sparkling Faceted Pixel Diamond (classic Dangerous Dave collectible!)
+        GameWorld.RETRO_CAVERN -> {
+            // Sparkling Faceted Pixel Diamond (classic retro cavern collectible!)
             val d = r * 1.12f
             path.reset()
             path.moveTo(pos.x, pos.y - d)
@@ -844,13 +845,13 @@ internal fun DrawScope.drawArcadeOrb(
             )
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
-            // Spinning Glowing Bat-Tech Utility Core / Batarang Disc!
+        GameWorld.NIGHT_OWL -> {
+            // Spinning Glowing Owl-Tech Sonar Core Disc!
             val spinDeg = time * 130f + seed.id * 45f
             drawCircle(Color(0xFF0E1624).copy(alpha = 0.94f * captureFade), r * 0.96f, pos)
             drawCircle(sp.halo.copy(alpha = 0.95f * captureFade), r * 0.96f, pos, style = Stroke(width = 3.0f))
             rotate(degrees = spinDeg, pivot = pos) {
-                drawBatSilhouette(pos, r * 0.76f, sp.core.copy(alpha = 0.96f * captureFade), path)
+                drawOwlSilhouette(pos, r * 0.72f, sp.core.copy(alpha = 0.96f * captureFade), path)
             }
             drawCircle(Color.White.copy(alpha = 0.92f * captureFade), r * 0.22f, pos)
         }
@@ -907,7 +908,7 @@ internal fun DrawScope.drawArcadeWave(
             }
         }
 
-        GameWorld.RETRO_DAVE -> {
+        GameWorld.RETRO_CAVERN -> {
             // Crisp 8-bit Segmented Arcade Shockwave Ring
             drawCircle(
                 color = ringColor.copy(alpha = alpha * 0.85f),
@@ -925,7 +926,7 @@ internal fun DrawScope.drawArcadeWave(
             }
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
+        GameWorld.NIGHT_OWL -> {
             // Tactical Sonar Ping Ring with radar crosshair ticks
             drawCircle(
                 color = ringColor.copy(alpha = alpha * 0.78f),
@@ -1004,8 +1005,8 @@ internal fun DrawScope.drawArcadeFlyer(
             }
         }
 
-        GameWorld.RETRO_DAVE -> {
-            // Flapping 8-bit Pixel Cave Bat!
+        GameWorld.RETRO_CAVERN -> {
+            // Flapping 8-bit Pixel Cave Firefly Sprite!
             val flap = sin(dragonfly.wingPhase * 0.7f) * bodyLen * 0.25f
             val px = (bodyLen * 0.20f).coerceAtLeast(4f)
             drawRect(Color(0xFF9F5CFF).copy(alpha = a * 0.92f), Offset(pos.x - px * 0.5f, pos.y - px * 0.5f), Size(px, px))
@@ -1015,11 +1016,11 @@ internal fun DrawScope.drawArcadeFlyer(
             drawRect(Color(0xFFFFD600).copy(alpha = a), Offset(pos.x + px * 0.08f, pos.y - px * 0.2f), Size(px * 0.2f, px * 0.2f))
         }
 
-        GameWorld.SHADOW_KNIGHT -> {
-            // Dramatic Swooping Night Bat!
+        GameWorld.NIGHT_OWL -> {
+            // Dramatic Swooping Night Owl Scout!
             rotate(degrees = deg + 90f, pivot = pos) {
-                drawBatSilhouette(pos, bodyLen * 0.62f, Color(0xFF0A0F1A).copy(alpha = a * 0.95f), path)
-                drawBatSilhouette(pos, bodyLen * 0.62f, Color(0xFFFFD600).copy(alpha = a * 0.55f), path, strokeOnly = true)
+                drawOwlSilhouette(pos, bodyLen * 0.62f, Color(0xFF0A0F1A).copy(alpha = a * 0.95f), path, eyeColor = Color(0xFFFFD600).copy(alpha = a))
+                drawOwlSilhouette(pos, bodyLen * 0.62f, Color(0xFFFFD600).copy(alpha = a * 0.55f), path, strokeOnly = true)
             }
         }
 
@@ -1057,8 +1058,8 @@ internal fun DrawScope.drawArcadeBell(
     val ring = bell.ringIntensity.coerceIn(0f, 1f)
     val accent = when (world) {
         GameWorld.ROCKET_TOYBOX -> Color(0xFFFFD43B)
-        GameWorld.RETRO_DAVE -> Color(0xFFFFCC00)
-        GameWorld.SHADOW_KNIGHT -> Color(0xFF38D9FF)
+        GameWorld.RETRO_CAVERN -> Color(0xFFFFCC00)
+        GameWorld.NIGHT_OWL -> Color(0xFF38D9FF)
         GameWorld.SPACE_PINBALL -> Color(0xFFFF2E93)
         GameWorld.CLASSIC_GARDEN -> Color(0xFFFFE49E)
     }
@@ -1067,7 +1068,7 @@ internal fun DrawScope.drawArcadeBell(
     drawCircle(Color(0xFF10192E), r * 0.92f, center)
     drawCircle(accent, r * 0.92f, center, style = Stroke(width = 3.0f + ring * 1.8f))
 
-    if (world == GameWorld.RETRO_DAVE) {
+    if (world == GameWorld.RETRO_CAVERN) {
         // Classic Arcade Gold Coin slot
         drawCircle(Color(0xFFFFCC00), r * 0.68f, center)
         drawRect(Color(0xFF996600), Offset(center.x - r * 0.11f, center.y - r * 0.36f), Size(r * 0.22f, r * 0.72f))
@@ -1115,7 +1116,7 @@ internal fun DrawScope.drawArcadeAmbientParticles(
         val tint = palette.leafTints[i % palette.leafTints.size]
 
         when (world) {
-            GameWorld.RETRO_DAVE -> {
+            GameWorld.RETRO_CAVERN -> {
                 val sq = (r * 1.9f).coerceAtLeast(3f)
                 drawRect(
                     color = tint.copy(alpha = twinkle * 0.85f),
@@ -1127,7 +1128,7 @@ internal fun DrawScope.drawArcadeAmbientParticles(
                 drawCircle(tint.copy(alpha = twinkle * 0.28f), r * 2.4f, pos)
                 drawCircle(tint.copy(alpha = twinkle * 0.92f), r * 1.2f, pos)
             }
-            GameWorld.SHADOW_KNIGHT -> {
+            GameWorld.NIGHT_OWL -> {
                 drawCircle(tint.copy(alpha = twinkle * 0.25f), r * 2.2f, pos)
                 drawCircle(Color(0xFFFFE45C).copy(alpha = twinkle * 0.80f), r * 0.9f, pos)
             }
@@ -1141,34 +1142,45 @@ internal fun DrawScope.drawArcadeAmbientParticles(
     }
 }
 
-private fun DrawScope.drawBatSilhouette(
+private fun DrawScope.drawOwlSilhouette(
     center: Offset,
     radius: Float,
     color: Color,
     path: Path,
-    strokeOnly: Boolean = false
+    strokeOnly: Boolean = false,
+    eyeColor: Color? = null
 ) {
-    val w = radius * 1.25f
-    val h = radius * 0.68f
+    val w = radius * 1.22f
+    val h = radius * 0.84f
     path.reset()
-    // Center head with pointed ears
-    path.moveTo(center.x, center.y - h * 0.36f)
-    path.lineTo(center.x + w * 0.10f, center.y - h * 0.65f)
-    path.lineTo(center.x + w * 0.20f, center.y - h * 0.28f)
-    // Right swept wing
-    path.quadraticTo(center.x + w * 0.62f, center.y - h * 0.72f, center.x + w, center.y - h * 0.16f)
-    path.quadraticTo(center.x + w * 0.72f, center.y + h * 0.15f, center.x + w * 0.56f, center.y + h * 0.36f)
-    path.quadraticTo(center.x + w * 0.30f, center.y + h * 0.12f, center.x, center.y + h * 0.64f)
-    // Left swept wing (mirrored)
-    path.quadraticTo(center.x - w * 0.30f, center.y + h * 0.12f, center.x - w * 0.56f, center.y + h * 0.36f)
-    path.quadraticTo(center.x - w * 0.72f, center.y + h * 0.15f, center.x - w, center.y - h * 0.16f)
-    path.quadraticTo(center.x - w * 0.62f, center.y - h * 0.72f, center.x - w * 0.20f, center.y - h * 0.28f)
-    path.lineTo(center.x - w * 0.10f, center.y - h * 0.65f)
+    // Rounded owl crown with angled feather tufts
+    path.moveTo(center.x, center.y - h * 0.52f)
+    path.lineTo(center.x + w * 0.20f, center.y - h * 0.72f)
+    path.lineTo(center.x + w * 0.26f, center.y - h * 0.36f)
+    // Right arched feathered owl wing
+    path.quadraticTo(center.x + w * 0.70f, center.y - h * 0.66f, center.x + w, center.y - h * 0.14f)
+    path.lineTo(center.x + w * 0.74f, center.y + h * 0.22f)
+    path.lineTo(center.x + w * 0.44f, center.y + h * 0.36f)
+    // Fan tail feathers
+    path.lineTo(center.x + w * 0.22f, center.y + h * 0.70f)
+    path.lineTo(center.x, center.y + h * 0.58f)
+    path.lineTo(center.x - w * 0.22f, center.y + h * 0.70f)
+    // Left arched feathered owl wing (mirrored)
+    path.lineTo(center.x - w * 0.44f, center.y + h * 0.36f)
+    path.lineTo(center.x - w * 0.74f, center.y + h * 0.22f)
+    path.lineTo(center.x - w, center.y - h * 0.14f)
+    path.quadraticTo(center.x - w * 0.70f, center.y - h * 0.66f, center.x - w * 0.26f, center.y - h * 0.36f)
+    path.lineTo(center.x - w * 0.20f, center.y - h * 0.72f)
     path.close()
     if (strokeOnly) {
         drawPath(path, color = color, style = Stroke(width = 1.8f))
     } else {
         drawPath(path, color = color)
+        if (eyeColor != null) {
+            val eyeR = (radius * 0.13f).coerceAtLeast(1.8f)
+            drawCircle(eyeColor, eyeR, Offset(center.x - w * 0.13f, center.y - h * 0.18f))
+            drawCircle(eyeColor, eyeR, Offset(center.x + w * 0.13f, center.y - h * 0.18f))
+        }
     }
 }
 

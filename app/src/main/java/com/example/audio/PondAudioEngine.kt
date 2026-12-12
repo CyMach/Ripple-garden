@@ -269,27 +269,27 @@ class PondAudioEngine(
             val worldAmbientMult = when (ctx.gameWorld) {
                 GameWorld.CLASSIC_GARDEN -> 1.00f
                 GameWorld.ROCKET_TOYBOX -> 0.25f
-                GameWorld.RETRO_DAVE -> 0.00f
-                GameWorld.SHADOW_KNIGHT -> 0.80f
+                GameWorld.RETRO_CAVERN -> 0.00f
+                GameWorld.NIGHT_OWL -> 0.80f
                 GameWorld.SPACE_PINBALL -> 0.28f
             }
             val worldPadMult = when (ctx.gameWorld) {
                 GameWorld.CLASSIC_GARDEN -> 1.00f
                 GameWorld.ROCKET_TOYBOX -> 0.55f
-                GameWorld.RETRO_DAVE -> 0.22f
-                GameWorld.SHADOW_KNIGHT -> 1.05f
+                GameWorld.RETRO_CAVERN -> 0.22f
+                GameWorld.NIGHT_OWL -> 1.05f
                 GameWorld.SPACE_PINBALL -> 0.68f
             }
             val padTimbreMode = when (ctx.gameWorld) {
-                GameWorld.SHADOW_KNIGHT -> 1
+                GameWorld.NIGHT_OWL -> 1
                 GameWorld.SPACE_PINBALL -> 2
                 else -> 0
             }
             val worldReverbDecay = when (ctx.gameWorld) {
                 GameWorld.CLASSIC_GARDEN -> 0.65f
                 GameWorld.ROCKET_TOYBOX -> 0.48f
-                GameWorld.RETRO_DAVE -> 0.36f
-                GameWorld.SHADOW_KNIGHT -> 0.70f
+                GameWorld.RETRO_CAVERN -> 0.36f
+                GameWorld.NIGHT_OWL -> 0.70f
                 GameWorld.SPACE_PINBALL -> 0.58f
             }
 
@@ -302,7 +302,7 @@ class PondAudioEngine(
             val targetSubdued = if (ctx.isSubdued) 1f else 0f
             val targetMaster = if (shouldSilence) 0f else 1f
             val ambientStyleIdx = when (ctx.gameWorld) {
-                GameWorld.SHADOW_KNIGHT -> 1 // Moody Gotham rooftop rain
+                GameWorld.NIGHT_OWL -> 1 // Moody midnight rooftop rain
                 GameWorld.SPACE_PINBALL -> 3 // Airy cosmic shimmer
                 else -> when (settings.soundscapeStyle) {
                     SoundscapeStyle.TRANQUIL_POND -> 0
@@ -332,9 +332,9 @@ class PondAudioEngine(
                     activateVoice(kind, freq, dur, gain, pan, delay, isMusicLayer = true)
                 }
 
-                // Soft raindrop brush accents for Spring Rain (Classic Garden) or Gotham rain (Dark Knight)
+                // Soft raindrop brush accents for Spring Rain (Classic Garden) or rooftop rain (Night Owl)
                 val rainActive = (ctx.gameWorld == GameWorld.CLASSIC_GARDEN && settings.soundscapeStyle == SoundscapeStyle.SPRING_RAIN) ||
-                    ctx.gameWorld == GameWorld.SHADOW_KNIGHT
+                    ctx.gameWorld == GameWorld.NIGHT_OWL
                 if (allowAmbient && rainActive) {
                     springRainTimer -= blockDt
                     if (springRainTimer <= 0f) {
@@ -537,12 +537,12 @@ class PondAudioEngine(
         val tapInst = when (world) {
             GameWorld.CLASSIC_GARDEN -> InstrumentKind.WATER_DROPLET
             GameWorld.ROCKET_TOYBOX -> InstrumentKind.TOY_XYLOPHONE
-            GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_PULSE
-            GameWorld.SHADOW_KNIGHT -> InstrumentKind.GLASS_CELESTA
+            GameWorld.RETRO_CAVERN -> InstrumentKind.CHIP_PULSE
+            GameWorld.NIGHT_OWL -> InstrumentKind.GLASS_CELESTA
             GameWorld.SPACE_PINBALL -> InstrumentKind.COSMIC_ARP
         }
         val tapDur = when (world) {
-            GameWorld.RETRO_DAVE -> 0.24f + p * 0.16f
+            GameWorld.RETRO_CAVERN -> 0.24f + p * 0.16f
             GameWorld.ROCKET_TOYBOX -> 0.36f + p * 0.22f
             GameWorld.SPACE_PINBALL -> 0.42f + p * 0.24f
             else -> 0.58f + p * 0.34f
@@ -560,8 +560,8 @@ class PondAudioEngine(
             val chord = composer.currentChord
             val swellKind = when (world) {
                 GameWorld.ROCKET_TOYBOX -> InstrumentKind.TOY_BASS
-                GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_SQUARE
-                GameWorld.SHADOW_KNIGHT -> InstrumentKind.HERO_BRASS
+                GameWorld.RETRO_CAVERN -> InstrumentKind.CHIP_SQUARE
+                GameWorld.NIGHT_OWL -> InstrumentKind.HERO_BRASS
                 GameWorld.SPACE_PINBALL -> InstrumentKind.SYNTH_LEAD
                 GameWorld.CLASSIC_GARDEN -> if (s.acousticEnsemble == AcousticEnsemble.SINGING_BOWLS) {
                     InstrumentKind.SINGING_BOWL
@@ -572,7 +572,7 @@ class PondAudioEngine(
             enqueueVoice(
                 kind = swellKind,
                 freqHz = chord.padNotes[1],
-                durationSec = if (world == GameWorld.RETRO_DAVE) 0.48f else 1.45f + p * 0.55f,
+                durationSec = if (world == GameWorld.RETRO_CAVERN) 0.48f else 1.45f + p * 0.55f,
                 gain = 0.105f * p,
                 pan = pan * 0.5f,
                 delaySec = 0.022f
@@ -729,14 +729,14 @@ class PondAudioEngine(
                 enqueueVoice(InstrumentKind.TOY_XYLOPHONE, n2, 0.78f, 0.140f, pan = -pan, delaySec = 0.065f)
                 enqueueVoice(InstrumentKind.GLASS_CELESTA, n3 * 2f, 0.95f, 0.095f, pan = 0f, delaySec = 0.13f)
             }
-            GameWorld.RETRO_DAVE -> {
+            GameWorld.RETRO_CAVERN -> {
                 // Classic 8-bit treasure/trophy pickup fanfare!
                 enqueueVoice(InstrumentKind.CHIP_SQUARE, n1, 0.26f, 0.145f, pan = pan)
                 enqueueVoice(InstrumentKind.CHIP_SQUARE, n2, 0.28f, 0.140f, pan = -pan, delaySec = 0.06f)
                 enqueueVoice(InstrumentKind.CHIP_PULSE, n3 * 2f, 0.42f, 0.130f, pan = 0f, delaySec = 0.12f)
             }
-            GameWorld.SHADOW_KNIGHT -> {
-                // Heroic Gotham Bat-Signal brass + chime!
+            GameWorld.NIGHT_OWL -> {
+                // Heroic Night Owl beacon brass + chime!
                 enqueueVoice(InstrumentKind.HERO_BRASS, n1, 1.85f, 0.165f, pan = pan)
                 enqueueVoice(InstrumentKind.DARK_STRINGS, n2, 1.35f, 0.115f, pan = -pan, delaySec = 0.07f)
                 enqueueVoice(InstrumentKind.GLASS_CELESTA, n3, 1.95f, 0.085f, pan = 0f, delaySec = 0.14f)
@@ -755,14 +755,14 @@ class PondAudioEngine(
         }
         if (harmonicChain >= 2) {
             val bonusInst = when (world) {
-                GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_SQUARE
+                GameWorld.RETRO_CAVERN -> InstrumentKind.CHIP_SQUARE
                 GameWorld.SPACE_PINBALL -> InstrumentKind.COSMIC_ARP
                 else -> InstrumentKind.GLASS_CELESTA
             }
             enqueueVoice(
                 bonusInst,
                 composer.liveHarmonicNote(6, octaveLift = true),
-                if (world == GameWorld.RETRO_DAVE) 0.45f else 2.10f,
+                if (world == GameWorld.RETRO_CAVERN) 0.45f else 2.10f,
                 0.075f,
                 pan = pan * 0.55f,
                 delaySec = 0.20f
@@ -778,8 +778,8 @@ class PondAudioEngine(
         val arp = score.tonicArpeggio
         val leadKind = when (ctx.gameWorld) {
             GameWorld.ROCKET_TOYBOX -> InstrumentKind.TOY_XYLOPHONE
-            GameWorld.RETRO_DAVE -> InstrumentKind.CHIP_SQUARE
-            GameWorld.SHADOW_KNIGHT -> InstrumentKind.HERO_BRASS
+            GameWorld.RETRO_CAVERN -> InstrumentKind.CHIP_SQUARE
+            GameWorld.NIGHT_OWL -> InstrumentKind.HERO_BRASS
             GameWorld.SPACE_PINBALL -> InstrumentKind.SYNTH_LEAD
             GameWorld.CLASSIC_GARDEN -> when (s.acousticEnsemble) {
                 AcousticEnsemble.FELT_PIANO -> InstrumentKind.FELT_PIANO
@@ -788,13 +788,13 @@ class PondAudioEngine(
             }
         }
         val stepDelay = when (ctx.gameWorld) {
-            GameWorld.RETRO_DAVE -> 0.075f
+            GameWorld.RETRO_CAVERN -> 0.075f
             GameWorld.ROCKET_TOYBOX, GameWorld.SPACE_PINBALL -> 0.095f
-            GameWorld.SHADOW_KNIGHT -> 0.155f
+            GameWorld.NIGHT_OWL -> 0.155f
             GameWorld.CLASSIC_GARDEN -> 0.125f
         }
         val noteDur = when (ctx.gameWorld) {
-            GameWorld.RETRO_DAVE -> 0.48f
+            GameWorld.RETRO_CAVERN -> 0.48f
             GameWorld.ROCKET_TOYBOX -> 1.15f
             GameWorld.SPACE_PINBALL -> 1.65f
             else -> 2.75f
@@ -833,13 +833,13 @@ class PondAudioEngine(
                 enqueueVoice(InstrumentKind.TOY_XYLOPHONE, p[3], 0.55f, 0.140f, pan = 0.25f, delaySec = 0.17f, isMusicLayer = true)
                 enqueueVoice(InstrumentKind.TOY_XYLOPHONE, p[5], 0.85f, 0.145f, pan = 0f, delaySec = 0.26f, isMusicLayer = true)
             }
-            GameWorld.RETRO_DAVE -> {
+            GameWorld.RETRO_CAVERN -> {
                 enqueueVoice(InstrumentKind.CHIP_SQUARE, p[0], 0.22f, 0.135f, pan = -0.2f, delaySec = 0f, isMusicLayer = true)
                 enqueueVoice(InstrumentKind.CHIP_SQUARE, p[3], 0.22f, 0.135f, pan = 0.2f, delaySec = 0.075f, isMusicLayer = true)
                 enqueueVoice(InstrumentKind.CHIP_SQUARE, p[5], 0.45f, 0.145f, pan = 0f, delaySec = 0.15f, isMusicLayer = true)
                 enqueueVoice(InstrumentKind.CHIP_BASS, score.chords[0].bassHz, 0.35f, 0.135f, pan = 0f, delaySec = 0f, isMusicLayer = true)
             }
-            GameWorld.SHADOW_KNIGHT -> {
+            GameWorld.NIGHT_OWL -> {
                 enqueueVoice(InstrumentKind.PERC_KICK, 76f, 0.36f, 0.165f, pan = 0f, delaySec = 0f, isMusicLayer = true)
                 enqueueVoice(InstrumentKind.HERO_BRASS, p[0], 1.15f, 0.155f, pan = -0.18f, delaySec = 0.02f, isMusicLayer = true)
                 enqueueVoice(InstrumentKind.HERO_BRASS, p[2], 1.45f, 0.155f, pan = 0.18f, delaySec = 0.26f, isMusicLayer = true)

@@ -141,7 +141,7 @@ fun worldStyleFor(world: GameWorld): WorldVisualStyle = when (world) {
         )
     )
 
-    GameWorld.RETRO_DAVE -> WorldVisualStyle(
+    GameWorld.RETRO_CAVERN -> WorldVisualStyle(
         world = world,
         bannerRes = R.drawable.img_world_retro_dave_1796946674971,
         emblemIcon = Icons.Rounded.SportsEsports,
@@ -181,7 +181,7 @@ fun worldStyleFor(world: GameWorld): WorldVisualStyle = when (world) {
             harmonicComboLabel = "ARCADE COMBO",
             perfectBadgeLabel = "PIXEL PERFECT!",
             returnHomeLabel = "Arcade Menu",
-            pauseSubtitle = "GAME PAUSED — READY PLAYER ONE",
+            pauseSubtitle = "GAME PAUSED — PLAYER ONE READY",
             onboarding1 = "Push every pixel gem into the golden trophy!",
             onboarding2 = "Tap behind the gem to blast a shockwave!",
             onboarding3 = "Nice shot! Hold to charge a mega pulse!",
@@ -198,9 +198,9 @@ fun worldStyleFor(world: GameWorld): WorldVisualStyle = when (world) {
         )
     )
 
-    GameWorld.SHADOW_KNIGHT -> WorldVisualStyle(
+    GameWorld.NIGHT_OWL -> WorldVisualStyle(
         world = world,
-        bannerRes = R.drawable.img_world_shadow_knight_1796946674927,
+        bannerRes = R.drawable.img_world_night_owl_1797093837105,
         emblemIcon = Icons.Rounded.Shield,
         rewardIcon = Icons.Rounded.Bolt,
         primaryAccent = Color(0xFF38D9FF),
@@ -223,7 +223,7 @@ fun worldStyleFor(world: GameWorld): WorldVisualStyle = when (world) {
             rewardUnit = "Badges",
             waveUnit = "Sonar",
             puzzleModeTitle = "Night Patrol",
-            freeModeTitle = "Bat-Lab Sandbox",
+            freeModeTitle = "Owl-Lab Sandbox",
             freeModeSubtitle = "Tactical simulator • sonar, beacons & wind",
             endlessModeTitle = "Endless Night",
             endlessModeSubtitle = "Infinite midnight rooftop patrols",
@@ -236,9 +236,9 @@ fun worldStyleFor(world: GameWorld): WorldVisualStyle = when (world) {
             endlessCompleteTitle = "SECTOR SECURED",
             dailyCompleteTitle = "SIGNAL SECURED",
             harmonicComboLabel = "SONAR CHAIN",
-            perfectBadgeLabel = "SHADOW MASTER",
-            returnHomeLabel = "Bat-Computer",
-            pauseSubtitle = "Patrol standing by on Gotham rooftops.",
+            perfectBadgeLabel = "NIGHT OWL ACE",
+            returnHomeLabel = "Clocktower HQ",
+            pauseSubtitle = "Patrol standing by on midnight rooftops.",
             onboarding1 = "Guide each utility core into its matching beacon.",
             onboarding2 = "Tap behind the core to emit a tactical sonar wave.",
             onboarding3 = "Hold briefly to charge a heavy sonar pulse.",
@@ -372,7 +372,7 @@ fun worldStyleFor(world: GameWorld): WorldVisualStyle = when (world) {
 
 /**
  * Vivid, bold, high-contrast orb/target palettes tailored for each Arcade World
- * (so Retro Dave has ruby/sapphire/emerald/gold gems, Dark Knight has gold/cyan/crimson/volt,
+ * (so Retro Cavern has ruby/sapphire/emerald/gold gems, Night Owl has gold/cyan/crimson/volt,
  * Rocket Toybox has bright primary toy colors, and Classic Garden preserves pastel lotus tones).
  */
 fun seedPaletteForWorld(color: SeedColor, world: GameWorld): SeedVisualPalette = when (world) {
@@ -405,7 +405,7 @@ fun seedPaletteForWorld(color: SeedColor, world: GameWorld): SeedVisualPalette =
         )
     }
 
-    GameWorld.RETRO_DAVE -> when (color) {
+    GameWorld.RETRO_CAVERN -> when (color) {
         SeedColor.WARM_GOLD -> SeedVisualPalette(
             core = Color(0xFFFFFFB3),
             halo = Color(0xFFFFCC00),
@@ -432,7 +432,7 @@ fun seedPaletteForWorld(color: SeedColor, world: GameWorld): SeedVisualPalette =
         )
     }
 
-    GameWorld.SHADOW_KNIGHT -> when (color) {
+    GameWorld.NIGHT_OWL -> when (color) {
         SeedColor.WARM_GOLD -> SeedVisualPalette(
             core = Color(0xFFFFF9C4),
             halo = Color(0xFFFFD600),
@@ -506,7 +506,7 @@ fun arcadeCanvasPaletteFor(world: GameWorld): PondVisualPalette = when (world) {
         moteColor = Color(0xFFFFF08A)
     )
 
-    GameWorld.RETRO_DAVE -> PondVisualPalette(
+    GameWorld.RETRO_CAVERN -> PondVisualPalette(
         waterTop = Color(0xFF1A1F42),
         waterMid = Color(0xFF11142D),
         waterDeep = Color(0xFF080A1A),
@@ -524,7 +524,7 @@ fun arcadeCanvasPaletteFor(world: GameWorld): PondVisualPalette = when (world) {
         moteColor = Color(0xFFFFE169)
     )
 
-    GameWorld.SHADOW_KNIGHT -> PondVisualPalette(
+    GameWorld.NIGHT_OWL -> PondVisualPalette(
         waterTop = Color(0xFF131B2E),
         waterMid = Color(0xFF0B1120),
         waterDeep = Color(0xFF050810),

@@ -29,16 +29,16 @@ internal enum class InstrumentKind {
     TOY_XYLOPHONE,
     TOY_BASS,
 
-    // Retro Dave (early-2000s DOS / 16-bit chiptune arcade)
+    // Retro Cavern (16-bit chiptune arcade)
     CHIP_SQUARE,
     CHIP_PULSE,
     CHIP_BASS,
 
-    // Dark Knight (cinematic nocturnal Gotham orchestral)
+    // Night Owl (cinematic nocturnal noir orchestral)
     HERO_BRASS,
     DARK_STRINGS,
 
-    // Space Pinball (80s Outrun synthwave & cosmic neon arcade)
+    // Cosmic Pinball (80s Outrun synthwave & cosmic neon arcade)
     SYNTH_LEAD,
     COSMIC_ARP,
     SYNTH_BASS,
@@ -314,7 +314,7 @@ internal class AcousticVoice {
                 reverbSend = 0.12f
             }
 
-            // ==================== RETRO DAVE (CHIPTUNE) ====================
+            // ==================== RETRO CAVERN (CHIPTUNE) ====================
             InstrumentKind.CHIP_SQUARE -> {
                 // Authentic early-2000s / 16-bit DOS square lead with crisp retro vibrato-detune
                 val atkSamp = (sampleRate * 0.006f).coerceAtLeast(220f)
@@ -357,7 +357,7 @@ internal class AcousticVoice {
                 reverbSend = 0.08f
             }
 
-            // ==================== DARK KNIGHT (CINEMATIC GOTHAM) ====================
+            // ==================== NIGHT OWL (CINEMATIC NOIR) ====================
             InstrumentKind.HERO_BRASS -> {
                 // Majestic, brooding French horn / superhero cinema brass swell
                 val atkSamp = (sampleRate * 0.045f).coerceAtLeast(1200f)
@@ -848,8 +848,8 @@ internal class CrossfadingBreathPad(private val sampleRate: Int) {
         val breathe = 0.78f + 0.22f * AudioDspPrimitives.sampleTable(AudioDspPrimitives.WAVE_SINE, breathePhase)
 
         val table = when (timbreMode) {
-            1 -> AudioDspPrimitives.WAVE_HERO_BRASS    // Dark Knight gothic orchestral bed
-            2 -> AudioDspPrimitives.WAVE_SYNTH_SAW     // Space Pinball warm analog synth pad
+            1 -> AudioDspPrimitives.WAVE_HERO_BRASS    // Night Owl noir orchestral bed
+            2 -> AudioDspPrimitives.WAVE_SYNTH_SAW     // Cosmic Pinball warm analog synth pad
             else -> AudioDspPrimitives.WAVE_WARM_PAD   // Classic Garden / Toybox velvet pad
         }
 
@@ -869,7 +869,7 @@ internal class CrossfadingBreathPad(private val sampleRate: Int) {
             sumR += slotOutR
         }
 
-        // World-shaped filter warmth (darker brooding in Gotham, brighter silk in Space Pinball)
+        // World-shaped filter warmth (darker brooding in Night Owl, brighter silk in Cosmic Pinball)
         val baseCutoff = when (timbreMode) {
             1 -> 340f
             2 -> 640f

@@ -285,7 +285,7 @@ internal class MusicalComposer {
         tonicArpeggio = floatArrayOf(261.63f, 329.63f, 392.00f, 523.25f, 659.25f, 783.99f)
     )
 
-    private val retroDaveScore = ThemeScore(
+    private val retroCavernScore = ThemeScore(
         keyLabel = "A Minor • 16-Bit Quest",
         bpm = 132f,
         chords = arrayOf(
@@ -317,8 +317,8 @@ internal class MusicalComposer {
         tonicArpeggio = floatArrayOf(220.00f, 261.63f, 329.63f, 440.00f, 523.25f, 659.25f)
     )
 
-    private val shadowKnightScore = ThemeScore(
-        keyLabel = "C Minor • Gotham Night",
+    private val nightOwlScore = ThemeScore(
+        keyLabel = "C Minor • Midnight Patrol",
         bpm = 96f,
         chords = arrayOf(
             ChordVoicing(
@@ -399,19 +399,19 @@ internal class MusicalComposer {
         intArrayOf(3, 5, -1, 4, 2, -1, 3, 0)
     )
 
-    // Retro Dave heroic 2000s DOS adventure melodies (catchy energetic 8-bit phrases!)
-    private val retroDaveHooks = arrayOf(
+    // Retro Cavern heroic 16-bit dungeon adventure melodies (catchy energetic 8-bit phrases!)
+    private val retroCavernHooks = arrayOf(
         intArrayOf(0, 3, 4, 5, -1, 4, 3, 1),
         intArrayOf(5, -1, 6, 5, 4, 3, 2, 3),
         intArrayOf(0, 2, 3, 5, 6, 5, 4, -1),
         intArrayOf(4, 3, 1, 0, 1, 3, 4, 5)
     )
 
-    // Dark Knight brooding superhero brass calls (iconic dramatic minor intervals)
-    private val shadowKnightBrassCalls = arrayOf(
-        intArrayOf(0, -1, -1, 1, 2, -1, -1, -1),   // C .. D Eb (classic Gotham rising tension!)
+    // Night Owl brooding nocturnal brass calls (original dramatic minor intervals)
+    private val nightOwlBrassCalls = arrayOf(
+        intArrayOf(0, -1, -1, 1, 2, -1, -1, -1),   // C .. D Eb (rising midnight tension)
         intArrayOf(3, -1, -1, -1, 2, -1, 0, -1),  // G .... Eb . C (heroic resolve)
-        intArrayOf(2, -1, 3, -1, 5, -1, -1, -1),  // Eb . G . C5 (soaring cape sweep)
+        intArrayOf(2, -1, 3, -1, 5, -1, -1, -1),  // Eb . G . C5 (soaring glide sweep)
         intArrayOf(4, -1, 3, -1, 1, -1, 0, -1)    // Bb . G . D . C (dark cadence)
     )
 
@@ -450,8 +450,8 @@ internal class MusicalComposer {
 
     fun scoreFor(theme: PondTheme, world: GameWorld = GameWorld.CLASSIC_GARDEN): ThemeScore = when (world) {
         GameWorld.ROCKET_TOYBOX -> rocketToyboxScore
-        GameWorld.RETRO_DAVE -> retroDaveScore
-        GameWorld.SHADOW_KNIGHT -> shadowKnightScore
+        GameWorld.RETRO_CAVERN -> retroCavernScore
+        GameWorld.NIGHT_OWL -> nightOwlScore
         GameWorld.SPACE_PINBALL -> spacePinballScore
         GameWorld.CLASSIC_GARDEN -> when (theme) {
             PondTheme.MORNING -> morningScore
@@ -550,7 +550,7 @@ internal class MusicalComposer {
                     subdued = subdued,
                     spawnNote = spawnNote
                 )
-                GameWorld.RETRO_DAVE -> triggerRetroDaveStep(
+                GameWorld.RETRO_CAVERN -> triggerRetroCavernStep(
                     score = score,
                     eighthSec = eighthSec,
                     bloomProgress = bloomProgress,
@@ -558,7 +558,7 @@ internal class MusicalComposer {
                     subdued = subdued,
                     spawnNote = spawnNote
                 )
-                GameWorld.SHADOW_KNIGHT -> triggerShadowKnightStep(
+                GameWorld.NIGHT_OWL -> triggerNightOwlStep(
                     score = score,
                     eighthSec = eighthSec,
                     bloomProgress = bloomProgress,
@@ -587,12 +587,12 @@ internal class MusicalComposer {
         }
 
         // Arcade pop/chiptune/synthwave move 1 bar per chord for punchy momentum;
-        // Dark Knight & Classic Garden breathe 2 bars per chord for epic/meditative sweep.
+        // Night Owl & Classic Garden breathe 2 bars per chord for epic/meditative sweep.
         val barsPerChord = when (world) {
             GameWorld.ROCKET_TOYBOX,
-            GameWorld.RETRO_DAVE,
+            GameWorld.RETRO_CAVERN,
             GameWorld.SPACE_PINBALL -> 1
-            GameWorld.SHADOW_KNIGHT,
+            GameWorld.NIGHT_OWL,
             GameWorld.CLASSIC_GARDEN -> 2
         }
 
@@ -696,9 +696,9 @@ internal class MusicalComposer {
         }
     }
 
-    // ==================== 2. RETRO DAVE: 16-BIT EARLY-2000s DOS CHIPTUNE ====================
+    // ==================== 2. RETRO CAVERN: 16-BIT RETRO CHIPTUNE ====================
 
-    private fun triggerRetroDaveStep(
+    private fun triggerRetroCavernStep(
         score: ThemeScore,
         eighthSec: Float,
         bloomProgress: Float,
@@ -753,7 +753,7 @@ internal class MusicalComposer {
         )
 
         // 4. Heroic 8-bit square-wave lead melody!
-        val hook = retroDaveHooks[motifIndex % retroDaveHooks.size]
+        val hook = retroCavernHooks[motifIndex % retroCavernHooks.size]
         val slot = hook[stepInBar]
         if (slot >= 0) {
             val leadFreq = chord.melodyPalette[slot.coerceIn(0, chord.melodyPalette.lastIndex)] * 1.0f
@@ -769,9 +769,9 @@ internal class MusicalComposer {
         }
     }
 
-    // ==================== 3. DARK KNIGHT: CINEMATIC GOTHAM SUPERHERO SCORE ====================
+    // ==================== 3. NIGHT OWL: CINEMATIC NOIR ORCHESTRAL SCORE ====================
 
-    private fun triggerShadowKnightStep(
+    private fun triggerNightOwlStep(
         score: ThemeScore,
         eighthSec: Float,
         bloomProgress: Float,
@@ -782,7 +782,7 @@ internal class MusicalComposer {
         val chord = score.chords[chordIndex]
         val energy = (1f - subdued * 0.34f).coerceIn(0.45f, 1f)
 
-        // 1. Relentless Hans-Zimmer-style dark string ostinato pulse (accents on 0, 3, 6!)
+        // 1. Relentless dark string ostinato pulse (accents on 0, 3, 6!)
         val isAccent = stepInBar == 0 || stepInBar == 3 || stepInBar == 6
         val ostinatoFreq = when {
             stepInBar == 6 -> chord.padNotes[1]
@@ -798,7 +798,7 @@ internal class MusicalComposer {
             0f
         )
 
-        // 2. Deep booming Gotham cinema war-drums / timpani
+        // 2. Deep booming cinema war-drums / timpani
         if (stepInBar == 0 || (barInPhrase == 0 && stepInBar == 3) || (barInPhrase == 1 && (stepInBar == 4 || stepInBar == 6 || stepInBar == 7))) {
             val drumGain = if (stepInBar == 0) 0.185f else 0.135f
             spawnNote(
@@ -816,7 +816,7 @@ internal class MusicalComposer {
         }
 
         // 3. Majestic brooding Hero French Horn / Cinema Brass theme!
-        val call = shadowKnightBrassCalls[chordIndex % shadowKnightBrassCalls.size]
+        val call = nightOwlBrassCalls[chordIndex % nightOwlBrassCalls.size]
         val slot = if (barInPhrase == 0) call[stepInBar] else if (stepInBar == 0) call[0] else -1
         if (slot >= 0) {
             // Keep strictly in-key in the heroic middle-low horn register
@@ -832,7 +832,7 @@ internal class MusicalComposer {
             )
         }
 
-        // 4. Eerie nocturnal Gotham clocktower chime on bar 1 beat 1
+        // 4. Eerie nocturnal clocktower chime on bar 1 beat 1
         if (barInPhrase == 1 && stepInBar == 0 && (bloomProgress > 0.1f || pondActivity > 0.15f || subdued < 0.2f)) {
             spawnNote(
                 InstrumentKind.GLASS_CELESTA,

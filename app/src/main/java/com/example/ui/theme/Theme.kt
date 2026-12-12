@@ -53,7 +53,7 @@ private val RocketToyboxColorScheme = darkColorScheme(
     outlineVariant = Color(0x334BE8FF)
 )
 
-private val RetroDaveColorScheme = darkColorScheme(
+private val RetroCavernColorScheme = darkColorScheme(
     primary = Color(0xFF00F0FF),
     onPrimary = Color(0xFF051822),
     primaryContainer = Color(0xFF1B2B54),
@@ -74,7 +74,7 @@ private val RetroDaveColorScheme = darkColorScheme(
     outlineVariant = Color(0x38FFCC00)
 )
 
-private val ShadowKnightColorScheme = darkColorScheme(
+private val NightOwlColorScheme = darkColorScheme(
     primary = Color(0xFF38D9FF),
     onPrimary = Color(0xFF061A24),
     primaryContainer = Color(0xFF182A42),
@@ -129,13 +129,13 @@ private fun shapesForWorld(world: GameWorld): Shapes = when (world) {
         large = RoundedCornerShape(28.dp),
         extraLarge = RoundedCornerShape(36.dp)
     )
-    GameWorld.RETRO_DAVE -> Shapes(
+    GameWorld.RETRO_CAVERN -> Shapes(
         small = RoundedCornerShape(6.dp),
         medium = RoundedCornerShape(10.dp),
         large = RoundedCornerShape(12.dp),
         extraLarge = RoundedCornerShape(16.dp)
     )
-    GameWorld.SHADOW_KNIGHT -> Shapes(
+    GameWorld.NIGHT_OWL -> Shapes(
         small = RoundedCornerShape(8.dp),
         medium = RoundedCornerShape(12.dp),
         large = RoundedCornerShape(16.dp),
@@ -159,8 +159,8 @@ fun RippleGardenTheme(
         when (gameWorld) {
             GameWorld.CLASSIC_GARDEN -> RippleGardenColorScheme
             GameWorld.ROCKET_TOYBOX -> RocketToyboxColorScheme
-            GameWorld.RETRO_DAVE -> RetroDaveColorScheme
-            GameWorld.SHADOW_KNIGHT -> ShadowKnightColorScheme
+            GameWorld.RETRO_CAVERN -> RetroCavernColorScheme
+            GameWorld.NIGHT_OWL -> NightOwlColorScheme
             GameWorld.SPACE_PINBALL -> SpacePinballColorScheme
         }
     }

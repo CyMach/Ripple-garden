@@ -361,7 +361,7 @@ fun PondCanvas(
             }
         }
 
-        // LAYER 7: Bioluminescent floating seeds OR Arcade Orbs (Rockets / Gems / Batarangs / Spheres)
+        // LAYER 7: Bioluminescent floating seeds OR Arcade Orbs (Rockets / Gems / Owl Cores / Spheres)
         for (seed in simulation.seeds) {
             if (seed.captureState != CaptureState.COLLECTED) {
                 if (gameWorld == GameWorld.CLASSIC_GARDEN) {

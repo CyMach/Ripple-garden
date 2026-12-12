@@ -118,7 +118,7 @@ class GameRepository(private val context: Context) {
 
     val settingsFlow: Flow<UserSettings> = safeData.map { prefs ->
         UserSettings(
-            gameWorld = parseEnum(prefs[Keys.GAME_WORLD], GameWorld.ROCKET_TOYBOX),
+            gameWorld = parseGameWorld(prefs[Keys.GAME_WORLD]),
             audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
             musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.68f).coerceIn(0f, 1f),
             sfxVolume = (prefs[Keys.SFX_VOL] ?: 0.78f).coerceIn(0f, 1f),
@@ -273,7 +273,7 @@ class GameRepository(private val context: Context) {
     suspend fun updateSettings(transform: (UserSettings) -> UserSettings) {
         context.rippleGardenDataStore.edit { prefs ->
             val current = UserSettings(
-                gameWorld = parseEnum(prefs[Keys.GAME_WORLD], GameWorld.ROCKET_TOYBOX),
+                gameWorld = parseGameWorld(prefs[Keys.GAME_WORLD]),
                 audioMode = parseEnum(prefs[Keys.AUDIO_MODE], AudioMode.MUSIC_AND_EFFECTS),
                 musicVolume = (prefs[Keys.MUSIC_VOL] ?: 0.68f).coerceIn(0f, 1f),
                 sfxVolume = (prefs[Keys.SFX_VOL] ?: 0.78f).coerceIn(0f, 1f),
@@ -347,6 +347,12 @@ class GameRepository(private val context: Context) {
                 }
             }
             return result
+        }
+
+        private fun parseGameWorld(raw: String?): GameWorld = when (raw) {
+            "RETRO_DAVE" -> GameWorld.RETRO_CAVERN
+            "SHADOW_KNIGHT" -> GameWorld.NIGHT_OWL
+            else -> parseEnum(raw, GameWorld.ROCKET_TOYBOX)
         }
 
         private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {

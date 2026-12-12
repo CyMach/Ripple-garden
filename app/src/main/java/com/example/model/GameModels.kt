@@ -28,28 +28,28 @@ enum class GameWorld(
         description = "Playful rockets, yellow toy submarines, splash rings & star launchpads for kids and grown-ups.",
         isArcadeWorld = true
     ),
-    RETRO_DAVE(
-        displayName = "Retro Dave",
-        gameTitle = "Pixel Dave Pulse",
+    RETRO_CAVERN(
+        displayName = "Retro Cavern",
+        gameTitle = "Retro Cavern",
         tagline = "Blast gems into the golden trophy!",
-        badgeLabel = "2000s DOS",
+        badgeLabel = "16-Bit Arcade",
         description = "Classic red-brick dungeon cavern, pixel diamonds, golden chalices & 8-bit shockwaves.",
         isArcadeWorld = true
     ),
-    SHADOW_KNIGHT(
-        displayName = "Dark Knight",
-        gameTitle = "Gotham Sonar",
-        tagline = "Send sonar waves across the night!",
-        badgeLabel = "Hero Patrol",
-        description = "Rainy gothic rooftops, spotlight beams, stealth gliders & electric sonar beacons.",
+    NIGHT_OWL(
+        displayName = "Night Owl",
+        gameTitle = "Night Owl Sonar",
+        tagline = "Send sonar waves across the midnight sky!",
+        badgeLabel = "Noir Patrol",
+        description = "Rainy art-deco rooftops, clocktower searchlights, stealth owl gliders & electric sonar beacons.",
         isArcadeWorld = true
     ),
     SPACE_PINBALL(
-        displayName = "Space Pinball",
-        gameTitle = "Cosmic Pinball 2000",
+        displayName = "Cosmic Pinball",
+        gameTitle = "Cosmic Pinball",
         tagline = "Launch chrome spheres into warp bumpers!",
         badgeLabel = "Neon Arcade",
-        description = "Retro 2000s starfighter arena with chrome orbs, neon bumpers & hyper-warp rings.",
+        description = "Retro starfighter arena with chrome orbs, neon bumpers & hyper-warp rings.",
         isArcadeWorld = true
     ),
     CLASSIC_GARDEN(

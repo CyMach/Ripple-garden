@@ -178,7 +178,7 @@ val RocketToyboxTypography = Typography(
     )
 )
 
-val RetroDaveTypography = Typography(
+val RetroCavernTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = SilkscreenFontFamily,
         fontWeight = FontWeight.Bold,
@@ -322,7 +322,7 @@ val ArcadeHeroTypography = Typography(
 fun typographyForWorld(world: GameWorld): Typography = when (world) {
     GameWorld.CLASSIC_GARDEN -> RippleGardenTypography
     GameWorld.ROCKET_TOYBOX -> RocketToyboxTypography
-    GameWorld.RETRO_DAVE -> RetroDaveTypography
-    GameWorld.SHADOW_KNIGHT -> ArcadeHeroTypography
+    GameWorld.RETRO_CAVERN -> RetroCavernTypography
+    GameWorld.NIGHT_OWL -> ArcadeHeroTypography
     GameWorld.SPACE_PINBALL -> ArcadeHeroTypography
 }
