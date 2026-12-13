@@ -21,12 +21,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -105,6 +108,7 @@ fun SettingsScreen(
     BackHandler(onBack = onBack)
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     val settings = uiState.settings
     val entitlements = uiState.entitlements
     val totalPetals = uiState.progress.totalPetals
@@ -167,39 +171,41 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 0. Game World Theme Selector (All 5 playable themes!)
-                item {
-                    SettingsCard(title = "Game World Theme") {
-                        Text(
-                            text = "Switch between playful arcade worlds or the original Classic Garden anytime — your progress and gameplay stay identical.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = worldStyle.textMuted
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            GameWorld.entries.forEach { worldOption ->
-                                AudioModeChip(
-                                    label = worldOption.displayName,
-                                    selected = settings.gameWorld == worldOption,
-                                    testTag = "settings_world_${worldOption.name.lowercase()}",
-                                    onClick = { onGameWorldChange(worldOption) }
-                                )
+                // 0. Game World Theme Selector (hidden in v1.0; planned for v1.1 expansion)
+                if (GameWorld.ENABLE_EXTRA_WORLDS) {
+                    item {
+                        SettingsCard(title = "Game World Theme") {
+                            Text(
+                                text = "Switch between playful arcade worlds or the original Classic Garden anytime — your progress and gameplay stay identical.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = worldStyle.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                GameWorld.entries.forEach { worldOption ->
+                                    AudioModeChip(
+                                        label = worldOption.displayName,
+                                        selected = settings.gameWorld == worldOption,
+                                        testTag = "settings_world_${worldOption.name.lowercase()}",
+                                        onClick = { onGameWorldChange(worldOption) }
+                                    )
+                                }
                             }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = onOpenWorldsHub,
-                            shape = RoundedCornerShape(worldStyle.buttonRadius),
-                            border = BorderStroke(1.dp, worldStyle.highlightAccent.copy(alpha = 0.55f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_open_worlds_button")
-                        ) {
-                            Text("Open Visual Worlds Gallery", color = worldStyle.highlightAccent)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = onOpenWorldsHub,
+                                shape = RoundedCornerShape(worldStyle.buttonRadius),
+                                border = BorderStroke(1.dp, worldStyle.highlightAccent.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_open_worlds_button")
+                            ) {
+                                Text("Open Visual Worlds Gallery", color = worldStyle.highlightAccent)
+                            }
                         }
                     }
                 }
@@ -485,7 +491,62 @@ fun SettingsScreen(
                     }
                 }
 
-                // 5. Debug-only Tester Mode (automatically excluded from release builds)
+                // 5. About & Privacy
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_about_section)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SoftMistText
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_version_format,
+                                    BuildConfig.VERSION_NAME,
+                                    BuildConfig.VERSION_CODE
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PaleCyanGlow,
+                                modifier = Modifier.testTag("settings_app_version")
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.settings_about_summary),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedMistText
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { showPrivacyDialog = true },
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_privacy_policy_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PrivacyTip,
+                                contentDescription = null,
+                                tint = PaleCyanGlow,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.settings_privacy_policy),
+                                color = PaleCyanGlow
+                            )
+                        }
+                    }
+                }
+
+                // 6. Debug-only Tester Mode (automatically excluded from release builds)
                 if (BuildConfig.DEBUG) {
                     item {
                         SettingsCard(title = "Tester Mode (Debug Build)") {
@@ -561,6 +622,39 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
                     Text(stringResource(R.string.btn_cancel), color = PaleCyanGlow)
+                }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = Color(0xFF122836),
+            title = {
+                Text(
+                    text = stringResource(R.string.privacy_dialog_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = SoftMistText
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = stringResource(R.string.privacy_dialog_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedMistText
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showPrivacyDialog = false },
+                    modifier = Modifier.testTag("privacy_dialog_close_button")
+                ) {
+                    Text(stringResource(R.string.btn_close), color = PaleCyanGlow)
                 }
             }
         )

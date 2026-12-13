@@ -23,6 +23,7 @@ import com.example.model.ParticleStyle
 import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
+import com.example.security.AppIntegrityGuard
 import com.example.security.SecurityIntegrityHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -40,7 +41,14 @@ private val Context.rippleGardenDataStore: DataStore<Preferences> by preferences
  */
 class GameRepository(private val context: Context) {
 
-    private val integrityHelper = SecurityIntegrityHelper(context.packageName)
+    private val integrityReport = AppIntegrityGuard.evaluate(context)
+    val isAppIntegrityTrusted: Boolean
+        get() = integrityReport.isTrusted
+
+    private val integrityHelper = SecurityIntegrityHelper(
+        appPackageName = context.packageName,
+        signingCertSha256 = integrityReport.primaryCertSha256
+    )
 
     private object Keys {
         val COMPLETED_LEVELS = stringPreferencesKey("completed_levels_v1")
@@ -99,6 +107,9 @@ class GameRepository(private val context: Context) {
     }
 
     val entitlementsFlow: Flow<Entitlements> = safeData.map { prefs ->
+        if (!integrityReport.isTrusted) {
+            return@map Entitlements(ownedProductIds = emptySet())
+        }
         val verified = integrityHelper.verifyEntitlements(prefs[Keys.SIGNED_ENTITLEMENTS]) ?: emptySet()
         val debugPreview = if (BuildConfig.DEBUG) {
             SecurityIntegrityHelper.sanitizeProductIds(prefs[Keys.DEBUG_PREVIEW_PRODUCTS] ?: emptySet())
@@ -141,6 +152,7 @@ class GameRepository(private val context: Context) {
      * HMAC-signed Keystore-backed envelope. Clears the legacy key immediately afterward.
      */
     suspend fun migrateLegacyEntitlementsIfNeeded() {
+        if (!integrityReport.isTrusted) return
         context.rippleGardenDataStore.edit { prefs ->
             if (prefs[Keys.ENTITLEMENTS_MIGRATED] == true) return@edit
             val legacy = prefs[Keys.LEGACY_OWNED_PRODUCTS]
@@ -157,6 +169,7 @@ class GameRepository(private val context: Context) {
      * Merges newly verified live purchases into the tamper-evident entitlement envelope.
      */
     suspend fun recordVerifiedPurchases(productIds: Set<String>) {
+        if (!integrityReport.isTrusted) return
         val cleanNew = SecurityIntegrityHelper.sanitizeProductIds(productIds)
         if (cleanNew.isEmpty()) return
         context.rippleGardenDataStore.edit { prefs ->
@@ -173,6 +186,7 @@ class GameRepository(private val context: Context) {
      * (handles both restored purchases and refunds/revocations accurately).
      */
     suspend fun reconcileVerifiedPurchases(authoritativeProductIds: Set<String>) {
+        if (!integrityReport.isTrusted) return
         val clean = SecurityIntegrityHelper.sanitizeProductIds(authoritativeProductIds)
         context.rippleGardenDataStore.edit { prefs ->
             prefs[Keys.SIGNED_ENTITLEMENTS] = integrityHelper.signEntitlements(clean)
@@ -349,10 +363,13 @@ class GameRepository(private val context: Context) {
             return result
         }
 
-        private fun parseGameWorld(raw: String?): GameWorld = when (raw) {
-            "RETRO_DAVE" -> GameWorld.RETRO_CAVERN
-            "SHADOW_KNIGHT" -> GameWorld.NIGHT_OWL
-            else -> parseEnum(raw, GameWorld.ROCKET_TOYBOX)
+        private fun parseGameWorld(raw: String?): GameWorld {
+            if (!GameWorld.ENABLE_EXTRA_WORLDS) return GameWorld.CLASSIC_GARDEN
+            return when (raw) {
+                "RETRO_DAVE" -> GameWorld.RETRO_CAVERN
+                "SHADOW_KNIGHT" -> GameWorld.NIGHT_OWL
+                else -> parseEnum(raw, GameWorld.DEFAULT)
+            }
         }
 
         private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {

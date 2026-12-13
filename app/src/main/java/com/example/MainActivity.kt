@@ -36,6 +36,7 @@ import com.example.ui.screens.LevelSelectScreen
 import com.example.ui.screens.SanctuaryStoreScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SoundSanctuaryOverlay
+import com.example.model.GameWorld
 import com.example.ui.screens.WorldsHubScreen
 import com.example.ui.theme.RippleGardenTheme
 import com.example.viewmodel.AppScreen
@@ -181,7 +182,7 @@ fun RippleGardenApp(
                         onSelectFreePondTool = viewModel::selectFreePondTool,
                         onToggleSoftRain = viewModel::toggleFreePondSoftRain,
                         onCycleFreePondTheme = {
-                            if (uiState.settings.gameWorld.isArcadeWorld) {
+                            if (GameWorld.ENABLE_EXTRA_WORLDS && uiState.settings.gameWorld.isArcadeWorld) {
                                 viewModel.cycleGameWorld()
                             } else {
                                 viewModel.cycleFreePondTheme()

@@ -12,6 +12,7 @@ import com.example.model.SeedConfig
 import com.example.model.SimulationEvent
 import com.example.model.StoneConfig
 import com.example.model.Vec2
+import com.example.security.PondTuningVault
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -44,6 +45,7 @@ class PondSimulation {
     val ripplePool = Array(32) { RippleEntity() }
     val burstPool = Array(84) { BurstParticleEntity() }
     val harmonicArcPool = Array(6) { HarmonicArcEntity() }
+    private val tuning get() = PondTuningVault.profile
 
     private val undoStack = ArrayDeque<PondSnapshot>()
     private val pendingEvents = mutableListOf<SimulationEvent>()
@@ -384,13 +386,14 @@ class PondSimulation {
         }
 
         val p = power.coerceIn(0f, 1f)
+        val t = tuning
         val slot = findAvailableRippleSlot()
         slot.spawn(
             x = x,
             y = y,
-            strength = 0.66f + p * 0.38f,
-            maxRadius = 0.72f + p * 0.24f,
-            lifetime = 1.35f + p * 0.35f,
+            strength = t.rippleBaseStrength + p * t.rippleChargeStrength,
+            maxRadius = t.rippleBaseMaxRadius + p * t.rippleChargeMaxRadius,
+            lifetime = t.rippleBaseLifetime + p * t.rippleChargeLifetime,
             affectsSeeds = true,
             echoDepth = 0
         )
@@ -918,7 +921,7 @@ class PondSimulation {
                     if (dist <= ripple.maxRadius && ripple.radius >= dist - seed.radius) {
                         ripple.affectedSeedMask = ripple.affectedSeedMask or maskBit
                         val normalizedDist = (dist / ripple.maxRadius).coerceIn(0f, 1f)
-                        val falloff = (1f - normalizedDist).pow(1.16f)
+                        val falloff = (1f - normalizedDist).pow(tuning.rippleFalloffExponent)
                         if (falloff > 0.02f && dist > 0.004f) {
                             val nx = dx / dist
                             val ny = dy / dist
@@ -988,13 +991,14 @@ class PondSimulation {
                         ripple.affectedBellMask = ripple.affectedBellMask or bit
                         bell.ringIntensity = 1.0f
                         bell.cooldown = 0.85f
+                        val t = tuning
                         val echoSlot = findAvailableRippleSlot()
                         echoSlot.spawn(
                             x = bell.x,
                             y = bell.y,
-                            strength = 0.54f,
-                            maxRadius = 0.56f,
-                            lifetime = 1.25f,
+                            strength = t.bellEchoStrength,
+                            maxRadius = t.bellEchoMaxRadius,
+                            lifetime = t.bellEchoLifetime,
                             affectsSeeds = true,
                             echoDepth = ripple.echoDepth + 1,
                             tintColor = SeedColor.WARM_GOLD
@@ -1361,12 +1365,13 @@ class PondSimulation {
     }
 
     private fun applyShoreAntiStickCushion(seed: SeedEntity, dt: Float) {
-        val marginBand = 0.032f
+        val t = tuning
+        val marginBand = t.shoreMeniscusBand
         val minX = POND_MARGIN_X + marginBand
         val maxX = POND_WIDTH - POND_MARGIN_X - marginBand
         val minY = POND_MARGIN_TOP + marginBand
         val maxY = POND_HEIGHT - POND_MARGIN_BOTTOM - marginBand
-        val push = 0.09f
+        val push = t.shoreMeniscusPush
 
         if (seed.x < minX) {
             val depth = ((minX - seed.x) / marginBand).coerceIn(0f, 1f)
@@ -1399,10 +1404,11 @@ class PondSimulation {
             val dx = flower.x - seed.x
             val dy = flower.y - seed.y
             val dist = hypot(dx, dy)
-            val pullRange = flower.captureRadius * 1.65f
+            val t = tuning
+            val pullRange = flower.captureRadius * t.flowerPullRangeMultiplier
             if (dist > flower.captureRadius && dist < pullRange && dist > 0.002f) {
                 val closeness = 1f - ((dist - flower.captureRadius) / (pullRange - flower.captureRadius)).coerceIn(0f, 1f)
-                val pullAccel = 0.34f * closeness * closeness
+                val pullAccel = t.flowerPullAccel * closeness * closeness
                 seed.vx += (dx / dist) * pullAccel * dt
                 seed.vy += (dy / dist) * pullAccel * dt
                 seed.attractFlowerX = flower.x
@@ -1490,8 +1496,9 @@ class PondSimulation {
                 val ty = nx
                 val vt = seed.vx * tx + seed.vy * ty
                 // Crisp elastic stone cushion + smooth tangential glide so seeds never stick to rocks
-                val bouncedNormal = -vn * 0.38f
-                val glidedTangent = vt * 0.94f
+                val t = tuning
+                val bouncedNormal = -vn * t.stoneBounceFactor
+                val glidedTangent = vt * t.stoneGlideFactor
                 seed.vx = nx * bouncedNormal + tx * glidedTangent
                 seed.vy = ny * bouncedNormal + ty * glidedTangent
             }
@@ -1503,21 +1510,22 @@ class PondSimulation {
         val maxX = POND_WIDTH - POND_MARGIN_X
         val minY = POND_MARGIN_TOP
         val maxY = POND_HEIGHT - POND_MARGIN_BOTTOM
+        val bounce = tuning.boundaryBounceFactor
 
         if (seed.x < minX) {
             seed.x = minX
-            if (seed.vx < 0f) seed.vx = -seed.vx * 0.58f
+            if (seed.vx < 0f) seed.vx = -seed.vx * bounce
         } else if (seed.x > maxX) {
             seed.x = maxX
-            if (seed.vx > 0f) seed.vx = -seed.vx * 0.58f
+            if (seed.vx > 0f) seed.vx = -seed.vx * bounce
         }
 
         if (seed.y < minY) {
             seed.y = minY
-            if (seed.vy < 0f) seed.vy = -seed.vy * 0.58f
+            if (seed.vy < 0f) seed.vy = -seed.vy * bounce
         } else if (seed.y > maxY) {
             seed.y = maxY
-            if (seed.vy > 0f) seed.vy = -seed.vy * 0.58f
+            if (seed.vy > 0f) seed.vy = -seed.vy * bounce
         }
     }
 
@@ -1570,7 +1578,7 @@ class PondSimulation {
                 } else {
                     harmonicChainCount = 1
                 }
-                harmonicChainTimer = 2.6f
+                harmonicChainTimer = tuning.harmonicChainWindow
                 lastBloomedX = flower.x
                 lastBloomedY = flower.y
 

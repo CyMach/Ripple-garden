@@ -440,4 +440,139 @@ class RippleGardenSimulationTest {
         assertEquals("Bloom progress ratio should reach 1.0 when all flowers bloom", 1.0f, sim.bloomProgressRatio, 0.001f)
         assertTrue("Bloom radiance wash should trigger on flower bloom", sawBloomFlash)
     }
+
+    @Test
+    fun billingUiStateReturnsOnlyLiveLocalizedPrices() {
+        val offlineState = com.example.model.BillingUiState()
+        StoreProduct.entries.forEach { product ->
+            assertNull(
+                "Offline BillingUiState must not return hardcoded fallback price for ${product.productId}",
+                offlineState.localizedPriceFor(product)
+            )
+        }
+
+        val liveState = com.example.model.BillingUiState(
+            isPlayStoreConnected = true,
+            hasLoadedCatalog = true,
+            localizedPrices = mapOf(
+                StoreProduct.COMPLETE_SANCTUARY.productId to "€4.99",
+                StoreProduct.FULL_GARDEN_UNLOCK.productId to "€2.99"
+            )
+        )
+        assertEquals("€4.99", liveState.localizedPriceFor(StoreProduct.COMPLETE_SANCTUARY))
+        assertEquals("€2.99", liveState.localizedPriceFor(StoreProduct.FULL_GARDEN_UNLOCK))
+        assertNull(liveState.localizedPriceFor(StoreProduct.SAKURA_SPRING_PACK))
+    }
+
+    @Test
+    fun sealedVaultPreservesExactSixtyLevelsAndRejectsTampering() {
+        // Exact SHA-256 fingerprint of the original 60 handcrafted ponds
+        assertEquals(
+            "048626dfe5624c4661cea1743dbd7fc7f66470713f4e3a1573e56919e4489bbe",
+            com.example.security.PondVaultCodec.fingerprintLevels(LevelCatalog.levels)
+        )
+        assertEquals("First Ripple", LevelCatalog.getLevel(1).title)
+        assertEquals("First Echo", LevelCatalog.getLevel(31).title)
+        assertEquals("Whispering Lanterns", LevelCatalog.getLevel(60).title)
+
+        // Physics tuning vault unpacks cleanly
+        val profile = com.example.security.PondTuningVault.profile
+        assertEquals(0.66f, profile.rippleBaseStrength, 0.0001f)
+        assertEquals(1.16f, profile.rippleFalloffExponent, 0.0001f)
+        assertEquals(2.6f, profile.harmonicChainWindow, 0.0001f)
+
+        // Tampering with a single byte of a sealed vault must throw SecurityException
+        val sealed = com.example.security.PondVaultCodec.encodePhysicsProfile(profile)
+        val flippedChar = if (sealed[10] == 'A') 'B' else 'A'
+        val tampered = sealed.substring(0, 10) + flippedChar + sealed.substring(11)
+        var rejected = false
+        try {
+            com.example.security.PondVaultCodec.decodePhysicsProfile(tampered)
+        } catch (_: SecurityException) {
+            rejected = true
+        }
+        assertTrue("Tampered vault payload must be rejected", rejected)
+
+        // Package identity guard accepts authentic applicationId and rejects clones
+        assertTrue(SecurityIntegrityHelper.verifyPackageIdentity("com.aistudio.ripplegarden.qwrtxz"))
+        assertFalse(SecurityIntegrityHelper.verifyPackageIdentity("com.clone.ripplegarden.fake00"))
+        assertFalse(SecurityIntegrityHelper.verifyPackageIdentity("com.example"))
+    }
+
+    @Test
+    fun appIntegrityGuardBlocksClonesDebuggableTamperingAndResignedApks() {
+        val officialPkg = "com.aistudio.ripplegarden.qwrtxz"
+        val officialCert = "A1B2C3D4E5F60718293A4B5C6D7E8F90A1B2C3D4E5F60718293A4B5C6D7E8F90"
+        val formattedPin = "a1:b2:c3:d4:e5:f6:07:18:29:3a:4b:5c:6d:7e:8f:90:a1:b2:c3:d4:e5:f6:07:18:29:3a:4b:5c:6d:7e:8f:90"
+        val attackerCert = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+
+        // 1. Authentic Play Store release with pinned certificate passes
+        val authentic = com.example.security.AppIntegrityGuard.evaluateSignals(
+            runtimePackageName = officialPkg,
+            isReleaseBuild = true,
+            isManifestDebuggable = false,
+            certSha256s = setOf(officialCert),
+            pinnedReleaseCertSha256 = formattedPin,
+            installerPackageName = "com.android.vending"
+        )
+        assertTrue(authentic.isTrusted)
+        assertTrue(authentic.isPlayStoreInstall)
+
+        // 2. Repackaged clone with modified packageName fails
+        val cloned = com.example.security.AppIntegrityGuard.evaluateSignals(
+            runtimePackageName = "com.cloner.fakegarden.abcdef",
+            isReleaseBuild = true,
+            isManifestDebuggable = false,
+            certSha256s = setOf(officialCert),
+            pinnedReleaseCertSha256 = formattedPin,
+            installerPackageName = "com.android.vending"
+        )
+        assertFalse(cloned.isTrusted)
+        assertFalse(cloned.isPackageAuthentic)
+
+        // 3. Release APK tampered with android:debuggable="true" fails
+        val debugTampered = com.example.security.AppIntegrityGuard.evaluateSignals(
+            runtimePackageName = officialPkg,
+            isReleaseBuild = true,
+            isManifestDebuggable = true,
+            certSha256s = setOf(officialCert),
+            pinnedReleaseCertSha256 = formattedPin,
+            installerPackageName = "com.android.vending"
+        )
+        assertFalse(debugTampered.isTrusted)
+        assertFalse(debugTampered.isDebuggableTamperFree)
+
+        // 4. Re-signed APK with attacker signing key fails when pinned
+        val resigned = com.example.security.AppIntegrityGuard.evaluateSignals(
+            runtimePackageName = officialPkg,
+            isReleaseBuild = true,
+            isManifestDebuggable = false,
+            certSha256s = setOf(attackerCert),
+            pinnedReleaseCertSha256 = formattedPin,
+            installerPackageName = "com.android.vending"
+        )
+        assertFalse(resigned.isTrusted)
+        assertFalse(resigned.isSigningCertificateValid)
+
+        // 5. Entitlement envelope signed under official certificate cannot be replayed under attacker certificate
+        val officialSigner = SecurityIntegrityHelper(
+            appPackageName = officialPkg,
+            testKeyOverride = "shared-key".toByteArray(),
+            signingCertSha256 = officialCert
+        )
+        val attackerSigner = SecurityIntegrityHelper(
+            appPackageName = officialPkg,
+            testKeyOverride = "shared-key".toByteArray(),
+            signingCertSha256 = attackerCert
+        )
+        val envelope = officialSigner.signEntitlements(setOf(StoreProduct.FULL_GARDEN_UNLOCK.productId))
+        assertEquals(
+            setOf(StoreProduct.FULL_GARDEN_UNLOCK.productId),
+            officialSigner.verifyEntitlements(envelope)
+        )
+        assertNull(
+            "Entitlement signed with official cert must fail on re-signed APK",
+            attackerSigner.verifyEntitlements(envelope)
+        )
+    }
 }

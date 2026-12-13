@@ -195,7 +195,7 @@ fun HomeScreen(
                         }
                     }
 
-                    if (!world.isArcadeWorld) {
+                    if (!GameWorld.ENABLE_EXTRA_WORLDS || !world.isArcadeWorld) {
                         Surface(
                             onClick = onCycleTheme,
                             shape = CircleShape,
@@ -287,53 +287,55 @@ fun HomeScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(18.dp))
+            if (GameWorld.ENABLE_EXTRA_WORLDS) {
+                Spacer(modifier = Modifier.height(18.dp))
 
-            // 1-Tap Game World & Theme Switcher Strip (with custom art thumbnails!)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "CHOOSE YOUR GAME WORLD",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = style.highlightAccent
-                    )
-                    Surface(
-                        onClick = onOpenWorldsHub,
-                        shape = CircleShape,
-                        color = style.cardSurface.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, style.cardBorder),
-                        modifier = Modifier.testTag("home_explore_worlds_button")
-                    ) {
-                        Text(
-                            text = "All 5 Worlds",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = style.primaryAccent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-
-                Row(
+                // 1-Tap Game World & Theme Switcher Strip (hidden until v1.1)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .widthIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    GameWorld.entries.forEach { candidate ->
-                        WorldQuickChip(
-                            world = candidate,
-                            selected = candidate == world,
-                            onClick = { onSelectWorld(candidate) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "CHOOSE YOUR GAME WORLD",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = style.highlightAccent
                         )
+                        Surface(
+                            onClick = onOpenWorldsHub,
+                            shape = CircleShape,
+                            color = style.cardSurface.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, style.cardBorder),
+                            modifier = Modifier.testTag("home_explore_worlds_button")
+                        ) {
+                            Text(
+                                text = "All 5 Worlds",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = style.primaryAccent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GameWorld.entries.forEach { candidate ->
+                            WorldQuickChip(
+                                world = candidate,
+                                selected = candidate == world,
+                                onClick = { onSelectWorld(candidate) }
+                            )
+                        }
                     }
                 }
             }

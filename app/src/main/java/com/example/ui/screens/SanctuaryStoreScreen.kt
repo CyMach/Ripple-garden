@@ -128,6 +128,27 @@ fun SanctuaryStoreScreen(
                 }
             }
 
+            // Subtle Play Store connection banner when offline or unavailable
+            AnimatedVisibility(visible = !billing.isPlayStoreConnected && !billing.isLoadingPrices && billing.localizedPrices.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PondCardSurface.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, PondCardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .testTag("store_offline_banner")
+                ) {
+                    Text(
+                        text = stringResource(R.string.store_play_offline_notice),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedMistText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
             // Quiet billing status notice (if present)
             AnimatedVisibility(visible = !billing.statusMessage.isNullOrBlank()) {
                 Surface(
@@ -168,8 +189,8 @@ fun SanctuaryStoreScreen(
                 item {
                     StoreProductCard(
                         product = StoreProduct.COMPLETE_SANCTUARY,
-                        price = billing.localizedPrices[StoreProduct.COMPLETE_SANCTUARY.productId]
-                            ?: StoreProduct.COMPLETE_SANCTUARY.fallbackPrice,
+                        localizedPrice = billing.localizedPriceFor(StoreProduct.COMPLETE_SANCTUARY),
+                        isLoadingPrice = billing.isLoadingPrices,
                         owned = entitlements.owns(StoreProduct.COMPLETE_SANCTUARY),
                         pending = StoreProduct.COMPLETE_SANCTUARY.productId in billing.pendingProductIds,
                         badge = "BEST VALUE  •  SAVE 35%",
@@ -191,8 +212,8 @@ fun SanctuaryStoreScreen(
                 item {
                     StoreProductCard(
                         product = StoreProduct.FULL_GARDEN_UNLOCK,
-                        price = billing.localizedPrices[StoreProduct.FULL_GARDEN_UNLOCK.productId]
-                            ?: StoreProduct.FULL_GARDEN_UNLOCK.fallbackPrice,
+                        localizedPrice = billing.localizedPriceFor(StoreProduct.FULL_GARDEN_UNLOCK),
+                        isLoadingPrice = billing.isLoadingPrices,
                         owned = entitlements.owns(StoreProduct.FULL_GARDEN_UNLOCK),
                         pending = StoreProduct.FULL_GARDEN_UNLOCK.productId in billing.pendingProductIds,
                         badge = "ONE-TIME UNLOCK",
@@ -214,8 +235,8 @@ fun SanctuaryStoreScreen(
                 item {
                     StoreProductCard(
                         product = StoreProduct.SAKURA_SPRING_PACK,
-                        price = billing.localizedPrices[StoreProduct.SAKURA_SPRING_PACK.productId]
-                            ?: StoreProduct.SAKURA_SPRING_PACK.fallbackPrice,
+                        localizedPrice = billing.localizedPriceFor(StoreProduct.SAKURA_SPRING_PACK),
+                        isLoadingPrice = billing.isLoadingPrices,
                         owned = entitlements.owns(StoreProduct.SAKURA_SPRING_PACK),
                         pending = StoreProduct.SAKURA_SPRING_PACK.productId in billing.pendingProductIds,
                         badge = "SPRING COSMETIC PACK",
@@ -227,8 +248,8 @@ fun SanctuaryStoreScreen(
                 item {
                     StoreProductCard(
                         product = StoreProduct.AUTUMN_MAPLE_PACK,
-                        price = billing.localizedPrices[StoreProduct.AUTUMN_MAPLE_PACK.productId]
-                            ?: StoreProduct.AUTUMN_MAPLE_PACK.fallbackPrice,
+                        localizedPrice = billing.localizedPriceFor(StoreProduct.AUTUMN_MAPLE_PACK),
+                        isLoadingPrice = billing.isLoadingPrices,
                         owned = entitlements.owns(StoreProduct.AUTUMN_MAPLE_PACK),
                         pending = StoreProduct.AUTUMN_MAPLE_PACK.productId in billing.pendingProductIds,
                         badge = "AUTUMN COSMETIC PACK",
@@ -240,8 +261,8 @@ fun SanctuaryStoreScreen(
                 item {
                     StoreProductCard(
                         product = StoreProduct.WINTER_LANTERNS_PACK,
-                        price = billing.localizedPrices[StoreProduct.WINTER_LANTERNS_PACK.productId]
-                            ?: StoreProduct.WINTER_LANTERNS_PACK.fallbackPrice,
+                        localizedPrice = billing.localizedPriceFor(StoreProduct.WINTER_LANTERNS_PACK),
+                        isLoadingPrice = billing.isLoadingPrices,
                         owned = entitlements.owns(StoreProduct.WINTER_LANTERNS_PACK),
                         pending = StoreProduct.WINTER_LANTERNS_PACK.productId in billing.pendingProductIds,
                         badge = "WINTER COSMETIC PACK",
@@ -293,7 +314,8 @@ fun SanctuaryStoreScreen(
 @Composable
 private fun StoreProductCard(
     product: StoreProduct,
-    price: String,
+    localizedPrice: String?,
+    isLoadingPrice: Boolean,
     owned: Boolean,
     pending: Boolean,
     badge: String,
@@ -435,21 +457,35 @@ private fun StoreProductCard(
                     }
                 }
             } else {
+                val buttonLabel = when {
+                    pending -> stringResource(R.string.store_pending_confirmation)
+                    localizedPrice != null -> stringResource(R.string.store_unlock_with_price, localizedPrice)
+                    isLoadingPrice -> stringResource(R.string.store_loading_price)
+                    else -> stringResource(R.string.store_check_availability)
+                }
+                val isPriceReady = localizedPrice != null
                 Button(
                     onClick = onPurchase,
-                    enabled = !pending,
+                    enabled = !pending && !isLoadingPrice,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (product.isBundle) WarmGoldAccent else accentColor.copy(alpha = 0.90f),
-                        contentColor = Color(0xFF0A2029)
+                        containerColor = when {
+                            !isPriceReady -> PondCardSurface
+                            product.isBundle -> WarmGoldAccent
+                            else -> accentColor.copy(alpha = 0.90f)
+                        },
+                        contentColor = if (isPriceReady) Color(0xFF0A2029) else SoftMistText,
+                        disabledContainerColor = PondCardSurface.copy(alpha = 0.65f),
+                        disabledContentColor = MutedMistText
                     ),
+                    border = if (!isPriceReady) BorderStroke(1.dp, PondCardBorder) else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                         .testTag("buy_button_${product.productId}")
                 ) {
                     Text(
-                        text = if (pending) "Pending Confirmation..." else "Unlock  •  $price",
+                        text = buttonLabel,
                         style = MaterialTheme.typography.titleMedium
                     )
                 }

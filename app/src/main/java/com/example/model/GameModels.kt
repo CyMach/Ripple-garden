@@ -59,7 +59,16 @@ enum class GameWorld(
         badgeLabel = "Base Edition",
         description = "The original serene koi pond with blooming lotus flowers and calm ripples.",
         isArcadeWorld = false
-    )
+    );
+
+    companion object {
+        /**
+         * v1.0 launches exclusively with Classic Garden for a cohesive zen sanctuary identity.
+         * Flip to `true` in v1.1 to re-enable alternate visual worlds and the Worlds Hub.
+         */
+        const val ENABLE_EXTRA_WORLDS: Boolean = false
+        val DEFAULT: GameWorld = CLASSIC_GARDEN
+    }
 }
 
 enum class PondTheme(
@@ -257,7 +266,7 @@ data class LevelDefinition(
 
 @Immutable
 data class UserSettings(
-    val gameWorld: GameWorld = GameWorld.ROCKET_TOYBOX,
+    val gameWorld: GameWorld = GameWorld.DEFAULT,
     val audioMode: AudioMode = AudioMode.MUSIC_AND_EFFECTS,
     val musicVolume: Float = 0.68f,
     val sfxVolume: Float = 0.78f,

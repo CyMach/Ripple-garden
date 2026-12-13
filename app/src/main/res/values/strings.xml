@@ -82,4 +82,20 @@
     <string name="settings_reset_confirm_body">This will clear your completed ponds, petal records, and endless stage. Your settings will stay unchanged.</string>
     <string name="btn_confirm_reset">Reset</string>
     <string name="btn_cancel">Cancel</string>
+    <string name="btn_close">Close</string>
+
+    <!-- Store & Billing -->
+    <string name="store_play_offline_notice">Connect to Google Play to view localized prices in your currency or restore past purchases.</string>
+    <string name="store_pending_confirmation">Pending Confirmation…</string>
+    <string name="store_unlock_with_price">Unlock  •  %1$s</string>
+    <string name="store_loading_price">Loading Play Store price…</string>
+    <string name="store_check_availability">Check Availability on Google Play</string>
+
+    <!-- About & Privacy -->
+    <string name="settings_about_section">About &amp; Privacy</string>
+    <string name="settings_version_format">Version %1$s (%2$d)</string>
+    <string name="settings_about_summary">Designed for quiet offline play — no ads, no third-party analytics, and no account required.</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <string name="privacy_dialog_title">Ripple Garden Privacy Policy</string>
+    <string name="privacy_dialog_body">Ripple Garden is built to respect your calm and your privacy.\n\n• No Personal Data Collected: We do not collect, sell, or share your name, email, location, contacts, or gameplay telemetry. There are no ads and no third-party analytics SDKs.\n\n• On-Device Storage Only: Your puzzle progress, daily streaks, and sound/visual preferences are stored exclusively on your device using Android DataStore.\n\n• Optional In-App Purchases: One-time unlocks are processed directly by Google Play Billing. Ripple Garden does not see or store your payment information—only verified purchase entitlements are cached locally with Android Keystore integrity protection.\n\n• Your Control: You can reset your local garden progress at any time in Settings, or uninstall the app to remove all local data.</string>
 </resources>

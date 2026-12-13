@@ -83,6 +83,7 @@ import com.example.engine.PondSimulation
 import com.example.model.AudioMode
 import com.example.model.FreePondTool
 import com.example.model.GameMode
+import com.example.model.GameWorld
 import com.example.ui.canvas.PondCanvas
 import com.example.ui.theme.LocalWorldStyle
 import com.example.ui.theme.WorldVisualStyle
@@ -743,18 +744,20 @@ private fun PauseOverlay(
                     Text(stringResource(R.string.btn_resume))
                 }
 
-                OutlinedButton(
-                    onClick = onSwitchWorld,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("pause_worlds_button"),
-                    shape = RoundedCornerShape(style.buttonRadius),
-                    border = BorderStroke(1.dp, style.highlightAccent.copy(alpha = 0.65f))
-                ) {
-                    Icon(Icons.Rounded.Palette, contentDescription = null, tint = style.highlightAccent)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Switch World Theme", color = style.highlightAccent)
+                if (GameWorld.ENABLE_EXTRA_WORLDS) {
+                    OutlinedButton(
+                        onClick = onSwitchWorld,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("pause_worlds_button"),
+                        shape = RoundedCornerShape(style.buttonRadius),
+                        border = BorderStroke(1.dp, style.highlightAccent.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Rounded.Palette, contentDescription = null, tint = style.highlightAccent)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Switch World Theme", color = style.highlightAccent)
+                    }
                 }
 
                 OutlinedButton(

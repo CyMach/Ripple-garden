@@ -15,6 +15,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.example.model.BillingUiState
 import com.example.model.StoreProduct
+import com.example.security.AppIntegrityGuard
 import com.example.security.SecurityIntegrityHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,14 +41,16 @@ class PlayBillingManager(
     private val onPurchasesReconciled: suspend (Set<String>) -> Unit = onPurchasesVerified
 ) : PurchasesUpdatedListener {
 
-    private val appPackageName: String = context.applicationContext.packageName
+    private val appContext: Context = context.applicationContext
+    private val appPackageName: String = appContext.packageName
+    private val integrityReport = AppIntegrityGuard.evaluate(appContext)
 
     private val _billingState = MutableStateFlow(BillingUiState())
     val billingState: StateFlow<BillingUiState> = _billingState.asStateFlow()
 
     private val productDetailsMap = mutableMapOf<String, ProductDetails>()
 
-    private val billingClient: BillingClient = BillingClient.newBuilder(context.applicationContext)
+    private val billingClient: BillingClient = BillingClient.newBuilder(appContext)
         .setListener(this)
         .enablePendingPurchases(
             PendingPurchasesParams.newBuilder()
@@ -57,10 +60,21 @@ class PlayBillingManager(
         .build()
 
     fun startConnection() {
+        if (!integrityReport.isTrusted) {
+            _billingState.update {
+                it.copy(
+                    isPlayStoreConnected = false,
+                    isLoadingPrices = false,
+                    statusMessage = "Please install the official Ripple Garden app from Google Play to unlock content."
+                )
+            }
+            return
+        }
         if (billingClient.isReady) {
             queryCatalogAndOwnedPurchases()
             return
         }
+        _billingState.update { it.copy(isLoadingPrices = true) }
         runCatching {
             billingClient.startConnection(object : BillingClientStateListener {
                 override fun onBillingSetupFinished(result: BillingResult) {
@@ -71,6 +85,7 @@ class PlayBillingManager(
                         _billingState.update {
                             it.copy(
                                 isPlayStoreConnected = false,
+                                isLoadingPrices = false,
                                 statusMessage = null
                             )
                         }
@@ -78,9 +93,21 @@ class PlayBillingManager(
                 }
 
                 override fun onBillingServiceDisconnected() {
-                    _billingState.update { it.copy(isPlayStoreConnected = false) }
+                    _billingState.update {
+                        it.copy(
+                            isPlayStoreConnected = false,
+                            isLoadingPrices = false
+                        )
+                    }
                 }
             })
+        }.onFailure {
+            _billingState.update {
+                it.copy(
+                    isPlayStoreConnected = false,
+                    isLoadingPrices = false
+                )
+            }
         }
     }
 
@@ -93,10 +120,18 @@ class PlayBillingManager(
     }
 
     fun restorePurchases() {
+        if (!integrityReport.isTrusted) {
+            _billingState.update {
+                it.copy(
+                    statusMessage = "Please install the official Ripple Garden app from Google Play to restore purchases."
+                )
+            }
+            return
+        }
         if (!billingClient.isReady) {
             _billingState.update {
                 it.copy(
-                    statusMessage = "Google Play Billing is unavailable on this sideloaded build. Install via Google Play to restore purchases."
+                    statusMessage = "Google Play isn't available right now. Connect to the internet with Google Play to restore purchases."
                 )
             }
             startConnection()
@@ -110,10 +145,18 @@ class PlayBillingManager(
     }
 
     fun launchPurchase(activity: Activity, product: StoreProduct) {
+        if (!integrityReport.isTrusted) {
+            _billingState.update {
+                it.copy(
+                    statusMessage = "Please install the official Ripple Garden app from Google Play to complete purchases."
+                )
+            }
+            return
+        }
         if (!billingClient.isReady) {
             _billingState.update {
                 it.copy(
-                    statusMessage = "Google Play Billing isn't connected on this device. Install via Google Play Testing to complete purchases."
+                    statusMessage = "Google Play isn't connected right now. Please check your connection and try again."
                 )
             }
             startConnection()
@@ -124,7 +167,7 @@ class PlayBillingManager(
         if (details == null) {
             _billingState.update {
                 it.copy(
-                    statusMessage = "This unlock isn't active in Google Play right now. Please try again shortly."
+                    statusMessage = "Pricing is still loading from Google Play. Please try again in a moment."
                 )
             }
             queryProductDetails()
@@ -153,6 +196,7 @@ class PlayBillingManager(
     }
 
     private fun queryProductDetails() {
+        _billingState.update { it.copy(isLoadingPrices = true) }
         val productList = StoreProduct.entries.map { product ->
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(product.productId)
@@ -175,7 +219,17 @@ class PlayBillingManager(
                         }
                     }
                 }
-                _billingState.update { it.copy(localizedPrices = priceMap) }
+                _billingState.update {
+                    it.copy(
+                        localizedPrices = priceMap,
+                        isLoadingPrices = false,
+                        hasLoadedCatalog = true
+                    )
+                }
+            } else {
+                _billingState.update {
+                    it.copy(isLoadingPrices = false)
+                }
             }
         }
     }
@@ -226,6 +280,12 @@ class PlayBillingManager(
     }
 
     private fun isStructurallyValidPurchase(purchase: Purchase): Boolean {
+        if (!integrityReport.isTrusted) {
+            return false
+        }
+        if (!SecurityIntegrityHelper.verifyPackageIdentity(appPackageName)) {
+            return false
+        }
         if (purchase.packageName.isNotBlank() && purchase.packageName != appPackageName) {
             return false
         }

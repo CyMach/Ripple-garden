@@ -20,8 +20,11 @@ import javax.crypto.spec.SecretKeySpec
  */
 class SecurityIntegrityHelper(
     private val appPackageName: String,
-    private val testKeyOverride: ByteArray? = null
+    private val testKeyOverride: ByteArray? = null,
+    private val signingCertSha256: String = ""
 ) {
+    private val normalizedCertBinding: String = signingCertSha256.trim().uppercase()
+
     private val fallbackKey: SecretKey by lazy {
         val seed = testKeyOverride ?: ("rg-ephemeral-jvm-fallback:$appPackageName").toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(seed)
@@ -31,17 +34,18 @@ class SecurityIntegrityHelper(
     /**
      * Signs an allowlisted set of owned product IDs into a single tamper-evident envelope:
      * "v2|<packageName>|<sorted_csv_product_ids>|<hex_hmac_sha256>"
+     * (HMAC binds both the packageName and active APK signing certificate digest when available.)
      */
     fun signEntitlements(productIds: Set<String>): String {
         val clean = sanitizeProductIds(productIds).sorted()
         val payload = buildPayload(clean)
-        val tagHex = computeHmacHex(payload)
+        val tagHex = computeHmacHex(buildMacInput(payload))
         return "$ENVELOPE_VERSION|$payload|$tagHex"
     }
 
     /**
      * Verifies a signed entitlement envelope using constant-time HMAC comparison.
-     * Returns an empty set if the envelope is missing, malformed, or tampered with.
+     * Returns null if the envelope is missing, malformed, replayed across packages/signers, or tampered with.
      */
     fun verifyEntitlements(envelope: String?): Set<String>? {
         if (envelope.isNullOrBlank()) return null
@@ -59,7 +63,7 @@ class SecurityIntegrityHelper(
         if (providedTagHex.length != 64) return null
 
         val payload = "$pkg|$csv"
-        val expectedBytes = computeHmacBytes(payload) ?: return null
+        val expectedBytes = computeHmacBytes(buildMacInput(payload)) ?: return null
         val providedBytes = hexToBytes(providedTagHex) ?: return null
 
         if (!MessageDigest.isEqual(expectedBytes, providedBytes)) {
@@ -76,6 +80,10 @@ class SecurityIntegrityHelper(
 
     private fun buildPayload(sortedCleanIds: List<String>): String {
         return "$appPackageName|${sortedCleanIds.joinToString(",")}"
+    }
+
+    private fun buildMacInput(payload: String): String {
+        return if (normalizedCertBinding.isEmpty()) payload else "$payload|$normalizedCertBinding"
     }
 
     private fun computeHmacHex(payload: String): String {
@@ -125,6 +133,27 @@ class SecurityIntegrityHelper(
             StoreProduct.entries.map { it.productId }.toSet()
 
         private val DATE_KEY_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
+        // Obfuscated expected applicationId ("com.aistudio.ripplegarden.qwrtxz") XOR 0x5A
+        private val EXPECTED_PKG_MASKED = intArrayOf(
+            0x39, 0x35, 0x37, 0x74, 0x3B, 0x33, 0x29, 0x2E, 0x2F, 0x3E, 0x33, 0x35,
+            0x74, 0x28, 0x33, 0x2A, 0x2A, 0x36, 0x3F, 0x3D, 0x3B, 0x28, 0x3E, 0x3F,
+            0x34, 0x74, 0x2B, 0x2D, 0x28, 0x2E, 0x22, 0x20
+        )
+
+        /**
+         * Verifies that the runtime package name matches Ripple Garden's authentic applicationId,
+         * flagging repackaged clones that change the manifest package name.
+         */
+        fun verifyPackageIdentity(runtimePackageName: String): Boolean {
+            if (runtimePackageName.length != EXPECTED_PKG_MASKED.size) return false
+            var diff = 0
+            for (i in EXPECTED_PKG_MASKED.indices) {
+                val expected = EXPECTED_PKG_MASKED[i] xor 0x5A
+                diff = diff or (runtimePackageName[i].code xor expected)
+            }
+            return diff == 0
+        }
 
         fun sanitizeProductIds(raw: Set<String>): Set<String> {
             return raw.filterTo(mutableSetOf()) { it in VALID_PRODUCT_IDS }

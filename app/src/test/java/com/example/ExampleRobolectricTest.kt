@@ -1,7 +1,10 @@
 package com.example
 
 import com.example.data.LevelCatalog
+import com.example.model.GameWorld
+import com.example.model.UserSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -20,5 +23,8 @@ class ExampleRobolectricTest {
             assertTrue(xml.contains("<string name=\"app_name\">Ripple Garden</string>"))
         }
         assertEquals(60, LevelCatalog.levels.size)
+        assertFalse(GameWorld.ENABLE_EXTRA_WORLDS)
+        assertEquals(GameWorld.CLASSIC_GARDEN, GameWorld.DEFAULT)
+        assertEquals(GameWorld.CLASSIC_GARDEN, UserSettings().gameWorld)
     }
 }

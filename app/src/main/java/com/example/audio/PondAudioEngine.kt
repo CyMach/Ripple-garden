@@ -28,7 +28,7 @@ import kotlin.math.sqrt
  */
 data class MusicContext(
     val theme: PondTheme = PondTheme.TWILIGHT,
-    val gameWorld: GameWorld = GameWorld.ROCKET_TOYBOX,
+    val gameWorld: GameWorld = GameWorld.DEFAULT,
     val bloomProgress: Float = 0f,
     val pondActivity: Float = 0f,
     val harmonicTension: Float = 0f,

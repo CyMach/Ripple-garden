@@ -10,7 +10,6 @@ enum class StoreProduct(
     val productId: String,
     val title: String,
     val subtitle: String,
-    val fallbackPrice: String,
     val highlights: List<String>,
     val isBundle: Boolean = false
 ) {
@@ -18,7 +17,6 @@ enum class StoreProduct(
         productId = "pack_complete_sanctuary",
         title = "Complete Sanctuary",
         subtitle = "Everything in Ripple Garden — forever",
-        fallbackPrice = "$4.99",
         highlights = listOf(
             "All 60 handcrafted ponds across 5 serene chapters",
             "Resonance Bells, Swirling Eddies & Endless Garden",
@@ -30,7 +28,6 @@ enum class StoreProduct(
         productId = "ripple_garden_full_unlock",
         title = "Full Garden Unlock",
         subtitle = "Unlock all 60 handcrafted ponds & Endless Garden",
-        fallbackPrice = "$2.99",
         highlights = listOf(
             "Twilight (11–20), Moonlit (21–30) & Starlight Sanctuary (31–45)",
             "Whispering Lanterns Swirling Eddies (Ponds 46–60)",
@@ -41,7 +38,6 @@ enum class StoreProduct(
         productId = "pack_sakura_spring",
         title = "Sakura Spring Pack",
         subtitle = "Cherry blossom reflections, calico koi & rain",
-        fallbackPrice = "$1.49",
         highlights = listOf(
             "Sakura Spring pond theme",
             "Imperial Calico koi fish",
@@ -52,7 +48,6 @@ enum class StoreProduct(
         productId = "pack_autumn_maple",
         title = "Autumn Maple Pack",
         subtitle = "Warm amber twilight, monarch koi & bamboo chimes",
-        fallbackPrice = "$1.49",
         highlights = listOf(
             "Autumn Maple pond theme",
             "Golden Monarch koi fish",
@@ -63,7 +58,6 @@ enum class StoreProduct(
         productId = "pack_winter_lanterns",
         title = "Winter Lanterns Pack",
         subtitle = "Frosted slate water, silver koi & frost harp",
-        fallbackPrice = "$1.49",
         highlights = listOf(
             "Winter Lanterns pond theme",
             "Celestial Silver koi fish",
@@ -132,7 +126,11 @@ data class Entitlements(
 @Immutable
 data class BillingUiState(
     val isPlayStoreConnected: Boolean = false,
+    val isLoadingPrices: Boolean = false,
+    val hasLoadedCatalog: Boolean = false,
     val localizedPrices: Map<String, String> = emptyMap(),
     val pendingProductIds: Set<String> = emptySet(),
     val statusMessage: String? = null
-)
+) {
+    fun localizedPriceFor(product: StoreProduct): String? = localizedPrices[product.productId]
+}

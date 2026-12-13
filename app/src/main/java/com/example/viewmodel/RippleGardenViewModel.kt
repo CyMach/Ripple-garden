@@ -93,7 +93,8 @@ data class RippleGardenUiState(
     val settings: UserSettings = UserSettings(),
     val entitlements: Entitlements = Entitlements(),
     val billing: BillingUiState = BillingUiState(),
-    val debugPreviewProductIds: Set<String> = emptySet()
+    val debugPreviewProductIds: Set<String> = emptySet(),
+    val isIntegrityTrusted: Boolean = true
 )
 
 class RippleGardenViewModel(application: Application) : AndroidViewModel(application) {
@@ -115,7 +116,9 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         }
     )
 
-    private val _uiState = MutableStateFlow(RippleGardenUiState())
+    private val _uiState = MutableStateFlow(
+        RippleGardenUiState(isIntegrityTrusted = repository.isAppIntegrityTrusted)
+    )
     val uiState: StateFlow<RippleGardenUiState> = _uiState.asStateFlow()
 
     /**
@@ -447,6 +450,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun openWorldsHub(fromScreen: AppScreen = _uiState.value.screen) {
+        if (!GameWorld.ENABLE_EXTRA_WORLDS) return
         audioEngine.playUiTap()
         _uiState.update {
             it.copy(
@@ -468,17 +472,21 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun selectGameWorld(world: GameWorld) {
-        val updatedSettings = _uiState.value.settings.copy(gameWorld = world)
+        val targetWorld = if (GameWorld.ENABLE_EXTRA_WORLDS) world else GameWorld.CLASSIC_GARDEN
+        val updatedSettings = _uiState.value.settings.copy(gameWorld = targetWorld)
         audioEngine.updateSettings(updatedSettings)
         _uiState.update { it.copy(settings = updatedSettings) }
         syncMusicContext()
-        audioEngine.playWorldThemePreview(world)
+        if (GameWorld.ENABLE_EXTRA_WORLDS) {
+            audioEngine.playWorldThemePreview(targetWorld)
+        }
         viewModelScope.launch {
-            repository.updateSettings { it.copy(gameWorld = world) }
+            repository.updateSettings { it.copy(gameWorld = targetWorld) }
         }
     }
 
     fun cycleGameWorld() {
+        if (!GameWorld.ENABLE_EXTRA_WORLDS) return
         val current = _uiState.value.settings.gameWorld
         val all = GameWorld.entries
         val next = all[(all.indexOf(current) + 1) % all.size]
@@ -573,7 +581,8 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun startPuzzleLevel(levelId: Int) {
         val state = _uiState.value
-        if (!state.entitlements.isLevelUnlockedByPurchase(levelId)) {
+        val requiresPurchase = levelId > Entitlements.FREE_PUZZLE_CHAPTER_MAX_LEVEL
+        if (requiresPurchase && (!state.isIntegrityTrusted || !state.entitlements.isLevelUnlockedByPurchase(levelId))) {
             openStore(state.screen)
             return
         }

@@ -426,7 +426,7 @@ internal class MusicalComposer {
 
     private val rng = Random(202612)
     private var activeTheme = PondTheme.TWILIGHT
-    private var activeWorld = GameWorld.ROCKET_TOYBOX
+    private var activeWorld = GameWorld.DEFAULT
     private var chordIndex = 0
     private var stepInBar = 0       // 0..7 eighth-note steps per 4/4 bar
     private var barInPhrase = 0     // 0..1 (bars per chord depend on world!)
@@ -437,11 +437,11 @@ internal class MusicalComposer {
     private var lastCelebration = false
 
     @Volatile
-    var currentChord: ChordVoicing = rocketToyboxScore.chords[0]
+    var currentChord: ChordVoicing = twilightScore.chords[0]
         private set
 
     @Volatile
-    var currentKeyLabel: String = rocketToyboxScore.keyLabel
+    var currentKeyLabel: String = twilightScore.keyLabel
         private set
 
     @Volatile

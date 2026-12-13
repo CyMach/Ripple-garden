@@ -27,6 +27,14 @@ android {
       ciRunNumber != null -> "1.0.$ciRunNumber"
       else -> "1.0.0"
     }
+    val releaseCertSha256 = providers.environmentVariable("RELEASE_CERT_SHA256")
+      .orNull
+      .orEmpty()
+      .replace(":", "")
+      .replace(" ", "")
+      .replace("\"", "")
+      .uppercase()
+    buildConfigField("String", "RELEASE_CERT_SHA256", "\"$releaseCertSha256\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
