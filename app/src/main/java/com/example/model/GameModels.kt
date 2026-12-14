@@ -103,7 +103,10 @@ enum class PondTheme(
         displayName = "Winter Lanterns",
         subtitle = "Frosted indigo water & lantern glow",
         requiredProduct = StoreProduct.WINTER_LANTERNS_PACK
-    )
+    );
+
+    val isSeasonal: Boolean
+        get() = requiredProduct != null
 }
 
 enum class KoiStyle(

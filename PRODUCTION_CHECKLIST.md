@@ -4,26 +4,20 @@ Everything needed in the repository for Google Play production is already create
 
 ---
 
-## 1. Replace These Placeholders (Only 4 Values)
+## 1. Studio & Site Details (Configured)
 
-Search and replace these placeholders before pushing to GitHub:
-
-| Placeholder | What to put | Files to update |
-|---|---|---|
-| `[YOUR_NAME_OR_STUDIO_NAME]` | Your developer/studio name shown on Google Play | `docs/privacy-policy.html` |
-| `[YOUR_SUPPORT_EMAIL]` | Your support email address | `docs/privacy-policy.html`, `docs/index.html`, `play-store/store-listing.md`, `play-store/play-console-forms.md` |
-| `[YOUR_GITHUB_USERNAME]` | Your GitHub username or org | `play-store/store-listing.md`, `play-store/play-console-forms.md` |
-| `[YOUR_REPO_NAME]` | Your GitHub repository name | `play-store/store-listing.md`, `play-store/play-console-forms.md` |
+- **Studio Name:** `Ripple Games`
+- **Support Email:** `business.ripplegarden@gmail.com`
+- **Landing Page:** `https://cymach.github.io/ripple-garden-site/`
+- **Privacy Policy URL:** `https://cymach.github.io/ripple-garden-site/privacy-policy.html`
 
 ---
 
 ## 2. Keep Source Private & Publish Your Privacy Policy URL
 
-1. Keep this game repository **Private** on GitHub so your source code and build scripts are never exposed publicly.
-2. Create a separate small **Public** repository containing only `docs/index.html` and `docs/privacy-policy.html` (or enable GitHub Pages on a private repo if you have GitHub Pro/Team).
-3. Open **Pages Repo → Settings → Pages → Build and deployment → Source** and select **GitHub Actions** (or deploy from `/docs`) to publish:
-   - **Landing Page:** `https://<username>.github.io/<pages-repo>/`
-   - **Privacy Policy URL:** `https://<username>.github.io/<pages-repo>/privacy-policy.html`
+1. Keep `CyMach/Ripple-garden` **Private** on GitHub so your source code and build scripts stay private.
+2. Upload the updated `docs/index.html` and `docs/privacy-policy.html` to the root of your public **`CyMach/ripple-garden-site`** repo.
+3. In `CyMach/ripple-garden-site`, open **Settings → Pages → Build and deployment**, set **Source** to **Deploy from a branch** (`main` / `/ (root)`), and save.
 
 ---
 

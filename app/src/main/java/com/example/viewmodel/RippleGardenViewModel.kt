@@ -145,11 +145,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             repository.progressFlow.collect { progress ->
                 _uiState.update { state ->
-                    val theme = when (state.screen) {
-                        AppScreen.HOME -> state.settings.preferredTheme
-                        AppScreen.GAME -> if (state.mode == GameMode.FREE_POND) progress.freePondTheme else state.activeTheme
-                        else -> state.activeTheme
-                    }
+                    val theme = resolveActiveTheme(
+                        state = state,
+                        settings = state.settings,
+                        progress = progress,
+                        entitlements = state.entitlements
+                    )
                     state.copy(progress = progress, activeTheme = theme)
                 }
             }
@@ -159,7 +160,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             repository.settingsFlow.collect { settings ->
                 audioEngine.updateSettings(settings)
                 _uiState.update { state ->
-                    val theme = if (state.screen == AppScreen.HOME) settings.preferredTheme else state.activeTheme
+                    val theme = resolveActiveTheme(
+                        state = state,
+                        settings = settings,
+                        progress = state.progress,
+                        entitlements = state.entitlements
+                    )
                     state.copy(settings = settings, activeTheme = theme)
                 }
                 syncMusicContext()
@@ -169,8 +175,15 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             repository.entitlementsFlow.collect { entitlements ->
                 _uiState.update { state ->
-                    state.copy(entitlements = entitlements)
+                    val theme = resolveActiveTheme(
+                        state = state,
+                        settings = state.settings,
+                        progress = state.progress,
+                        entitlements = entitlements
+                    )
+                    state.copy(entitlements = entitlements, activeTheme = theme)
                 }
+                syncMusicContext()
             }
         }
 
@@ -423,9 +436,14 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         simulation.softRainEnabled = false
         simulation.loadHomeBackdropPond()
         _uiState.update {
+            val homeTheme = if (it.entitlements.isThemeOwned(it.settings.preferredTheme)) {
+                it.settings.preferredTheme
+            } else {
+                PondTheme.TWILIGHT
+            }
             it.copy(
                 screen = AppScreen.HOME,
-                activeTheme = it.settings.preferredTheme,
+                activeTheme = homeTheme,
                 isPaused = false,
                 softRainEnabled = false,
                 harmonicBannerText = null,
@@ -542,7 +560,17 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     fun closeSettings() {
         audioEngine.playUiTap()
         val target = _uiState.value.returnScreenFromSettings
-        _uiState.update { it.copy(screen = target) }
+        _uiState.update { state ->
+            val updated = state.copy(screen = target)
+            updated.copy(
+                activeTheme = resolveActiveTheme(
+                    state = updated,
+                    settings = updated.settings,
+                    progress = updated.progress,
+                    entitlements = updated.entitlements
+                )
+            )
+        }
         syncMusicContext()
     }
 
@@ -564,7 +592,17 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         audioEngine.playUiTap()
         billingManager.clearStatusMessage()
         val target = _uiState.value.returnScreenFromStore
-        _uiState.update { it.copy(screen = target) }
+        _uiState.update { state ->
+            val updated = state.copy(screen = target)
+            updated.copy(
+                activeTheme = resolveActiveTheme(
+                    state = updated,
+                    settings = updated.settings,
+                    progress = updated.progress,
+                    entitlements = updated.entitlements
+                )
+            )
+        }
         syncMusicContext()
     }
 
@@ -602,7 +640,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             it.copy(
                 screen = AppScreen.GAME,
                 mode = GameMode.PUZZLE,
-                activeTheme = def.theme,
+                activeTheme = resolveGameplayTheme(def.theme, it.settings, it.entitlements),
                 activeLevelId = def.id,
                 activeLevelTitle = def.title,
                 activeLevelTip = def.hintMessage,
@@ -632,7 +670,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             it.copy(
                 screen = AppScreen.GAME,
                 mode = GameMode.DAILY_POND,
-                activeTheme = def.theme,
+                activeTheme = resolveGameplayTheme(def.theme, it.settings, it.entitlements),
                 activeLevelTitle = def.title,
                 activeLevelTip = "Hold briefly for a deeper swell, or chime a golden bell.",
                 todayDailyKey = todayKey,
@@ -700,7 +738,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             it.copy(
                 screen = AppScreen.GAME,
                 mode = GameMode.ENDLESS,
-                activeTheme = def.theme,
+                activeTheme = resolveGameplayTheme(def.theme, it.settings, it.entitlements),
                 endlessStage = stage,
                 activeLevelTitle = def.title,
                 activeLevelTip = null,
@@ -957,6 +995,9 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         syncMusicContext()
         viewModelScope.launch {
             repository.updateSettings { it.copy(preferredTheme = next) }
+            if (next.isSeasonal) {
+                repository.setFreePondTheme(next)
+            }
         }
     }
 
@@ -1030,7 +1071,61 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             return
         }
         audioEngine.playUiTap()
-        viewModelScope.launch { repository.updateSettings { it.copy(preferredTheme = theme) } }
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(preferredTheme = theme) }
+            if (theme.isSeasonal) {
+                repository.setFreePondTheme(theme)
+            }
+        }
+    }
+
+    private fun resolveGameplayTheme(
+        levelDefaultTheme: PondTheme,
+        settings: UserSettings,
+        entitlements: Entitlements
+    ): PondTheme {
+        val preferred = settings.preferredTheme
+        return if (preferred.isSeasonal && entitlements.isThemeOwned(preferred)) {
+            preferred
+        } else {
+            levelDefaultTheme
+        }
+    }
+
+    private fun resolveActiveTheme(
+        state: RippleGardenUiState,
+        settings: UserSettings,
+        progress: GameProgress,
+        entitlements: Entitlements
+    ): PondTheme {
+        val effectiveScreen = when (state.screen) {
+            AppScreen.SETTINGS -> state.returnScreenFromSettings
+            AppScreen.STORE -> state.returnScreenFromStore
+            AppScreen.WORLDS -> state.returnScreenFromWorlds
+            else -> state.screen
+        }
+        return when (effectiveScreen) {
+            AppScreen.HOME -> {
+                if (entitlements.isThemeOwned(settings.preferredTheme)) {
+                    settings.preferredTheme
+                } else {
+                    PondTheme.TWILIGHT
+                }
+            }
+            AppScreen.GAME -> {
+                if (state.mode == GameMode.FREE_POND) {
+                    if (entitlements.isThemeOwned(progress.freePondTheme)) {
+                        progress.freePondTheme
+                    } else {
+                        PondTheme.MORNING
+                    }
+                } else {
+                    val baseTheme = simulation.currentLevelDef?.theme ?: PondTheme.MORNING
+                    resolveGameplayTheme(baseTheme, settings, entitlements)
+                }
+            }
+            else -> state.activeTheme
+        }
     }
 
     fun setFlowerStyle(style: FlowerStyle) {

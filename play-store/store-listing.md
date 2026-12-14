@@ -45,9 +45,9 @@ DESIGNED FOR COMFORT & PRIVACY
 - **App or Game:** Game
 - **Category:** Puzzle
 - **Tags (choose up to 5):** Puzzle, Casual, Offline, Relaxing, Physics
-- **Developer Email:** `[YOUR_SUPPORT_EMAIL]`
-- **Website (optional):** `https://[YOUR_GITHUB_USERNAME].github.io/[YOUR_REPO_NAME]/`
-- **Privacy Policy URL:** `https://[YOUR_GITHUB_USERNAME].github.io/[YOUR_REPO_NAME]/privacy-policy.html`
+- **Developer Email:** `business.ripplegarden@gmail.com`
+- **Website (optional):** `https://cymach.github.io/ripple-garden-site/`
+- **Privacy Policy URL:** `https://cymach.github.io/ripple-garden-site/privacy-policy.html`
 
 ---
 

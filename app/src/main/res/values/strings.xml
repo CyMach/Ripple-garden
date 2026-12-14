@@ -76,6 +76,7 @@
     <string name="settings_battery_saver">Battery Saver (30 FPS)</string>
     <string name="settings_battery_saver_desc">Lower frame rate for extended quiet sessions</string>
     <string name="settings_styles_section">Garden Appearance</string>
+    <string name="settings_atmosphere_desc">Seasonal themes apply across all ponds; classic themes style the Home pond</string>
     <string name="settings_data_section">Saved Progress</string>
     <string name="settings_reset_progress">Reset Progress</string>
     <string name="settings_reset_confirm_title">Reset Garden Progress?</string>

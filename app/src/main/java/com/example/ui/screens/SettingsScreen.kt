@@ -358,6 +358,12 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = MutedMistText
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.settings_atmosphere_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedMistText.copy(alpha = 0.78f)
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PondTheme.entries.forEach { theme ->

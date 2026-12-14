@@ -5,8 +5,8 @@ Use these exact answers under **Monitor and improve → Policy and programmes �
 ---
 
 ## 1. Privacy Policy
-- **URL:** `https://[YOUR_GITHUB_USERNAME].github.io/[YOUR_REPO_NAME]/privacy-policy.html`
-- *(Auto-published from `/docs/privacy-policy.html` once GitHub Pages is enabled.)*
+- **URL:** `https://cymach.github.io/ripple-garden-site/privacy-policy.html`
+- *(Published from the public `CyMach/ripple-garden-site` GitHub Pages repository.)*
 
 ## 2. App Access
 - **Selection:** `All functionality in my app is available without any access restrictions`
@@ -16,7 +16,7 @@ Use these exact answers under **Monitor and improve → Policy and programmes �
 - **Does your app contain ads?** → `No, my app does not contain ads`
 
 ## 4. Content Rating (IARC)
-- **Email address:** `[YOUR_SUPPORT_EMAIL]`
+- **Email address:** `business.ripplegarden@gmail.com`
 - **Category:** `Game`
 - **Violence, Fear, Sexuality, Simulated Gambling, Language, Controlled Substances, Crude Humor:** `No` to all
 - **Does the app natively allow users to interact or exchange content with other users?** → `No`
