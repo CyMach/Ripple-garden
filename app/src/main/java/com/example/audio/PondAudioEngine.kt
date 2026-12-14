@@ -1,12 +1,8 @@
 package com.example.audio
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import android.os.Build
 import android.os.Process
 import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
@@ -54,10 +50,27 @@ data class MusicContext(
  *    C2-smooth soft-knee limiter above 0.78, Schroeder+Hadamard Silk Hall reverb (zero slapback),
  *    and TPDF 1-LSB dithering.
  */
-class PondAudioEngine(
-    context: Context? = null,
-    overrideSampleRate: Int? = null
+class PondAudioEngine internal constructor(
+    context: Context?,
+    overrideSampleRate: Int?,
+    private val trackFactory: (sampleRate: Int, frameCount: Int) -> AudioOutputTrack?,
+    private val routeSettleDelayMs: Long,
+    private val retryBackoffMs: Long,
+    private val routeFocusReclaimDelayMs: Long,
+    private val focusRequestOverride: (() -> Int)?
 ) {
+    constructor(
+        context: Context? = null,
+        overrideSampleRate: Int? = null
+    ) : this(
+        context = context,
+        overrideSampleRate = overrideSampleRate,
+        trackFactory = AndroidAudioOutputTrack::create,
+        routeSettleDelayMs = DEFAULT_ROUTE_SETTLE_DELAY_MS,
+        retryBackoffMs = DEFAULT_RETRY_BACKOFF_MS,
+        routeFocusReclaimDelayMs = DEFAULT_ROUTE_FOCUS_RECLAIM_DELAY_MS,
+        focusRequestOverride = null
+    )
 
     private val appContext: Context? = context?.applicationContext
     val sampleRate: Int = overrideSampleRate ?: detectNativeSampleRate()
@@ -69,12 +82,25 @@ class PondAudioEngine(
     @Volatile
     private var focusDuckScale = 1f
 
+    private val routeGeneration = AtomicInteger(0)
+    private val lastRouteChangeNanos = AtomicLong(0L)
+    private val lastFocusLossNanos = AtomicLong(0L)
+    private val focusLostNearRouteChange = AtomicBoolean(false)
+
     private val settingsRef = AtomicReference(UserSettings())
     private val musicContextRef = AtomicReference(MusicContext())
 
+    private val threadLock = Any()
     private var audioThread: Thread? = null
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
+
+    private val trackLock = Any()
+    private var activeTrack: AudioOutputTrack? = null
+
+    private val routeAndFocusManager = AndroidAudioRouteAndFocusManager(
+        appContext = appContext,
+        onFocusChange = ::handleAudioFocusChange,
+        onRouteChanged = ::notifyAudioRouteChanged
+    )
 
     // Live audio-reactive telemetry (lock-free volatile reads from UI / PondCanvas)
     @Volatile
@@ -181,6 +207,10 @@ class PondAudioEngine(
                 v.active = false
                 v.releasing = false
             }
+        }
+
+        fun prepareSmoothFadeIn() {
+            masterFade = 0f
         }
 
         fun activateVoice(
@@ -472,7 +502,15 @@ class PondAudioEngine(
     )
 
     fun updateSettings(settings: UserSettings) {
-        settingsRef.set(settings)
+        val previous = settingsRef.getAndSet(settings)
+        if (previous.audioMode == AudioMode.SILENT &&
+            settings.audioMode != AudioMode.SILENT &&
+            running.get() &&
+            !paused.get()
+        ) {
+            requestAudioFocus()
+            ensureAudioThreadRunning()
+        }
     }
 
     fun updateMusicContext(context: MusicContext) {
@@ -480,40 +518,104 @@ class PondAudioEngine(
     }
 
     fun start() {
-        if (running.getAndSet(true)) return
+        running.set(true)
         paused.set(false)
         focusPaused.set(false)
+        focusLostNearRouteChange.set(false)
         focusDuckScale = 1f
+        routeAndFocusManager.registerRouteObservers()
         requestAudioFocus()
-
-        val renderer = SanctuaryDspRenderer(
-            sampleRate = sampleRate,
-            frameCount = frameCount,
-            composer = composer
-        )
-
-        audioThread = Thread({
-            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
-            runStreamingAudioLoop(renderer)
-        }, "RippleGardenAcousticEngine").apply {
-            isDaemon = true
-            start()
-        }
+        ensureAudioThreadRunning()
     }
 
     fun setPaused(isPaused: Boolean) {
         paused.set(isPaused)
         if (!isPaused && running.get()) {
+            routeAndFocusManager.registerRouteObservers()
             requestAudioFocus()
+            ensureAudioThreadRunning()
         }
     }
 
     fun stop() {
         running.set(false)
-        audioThread?.interrupt()
-        audioThread = null
-        abandonAudioFocus()
+        routeAndFocusManager.unregisterRouteObservers()
+        nudgeActiveTrack()
+        synchronized(threadLock) {
+            audioThread?.interrupt()
+            audioThread = null
+        }
+        routeAndFocusManager.abandonAudioFocus()
     }
+
+    private fun ensureAudioThreadRunning() {
+        synchronized(threadLock) {
+            if (!running.get()) return
+            val existing = audioThread
+            if (existing != null && existing.isAlive) return
+
+            val renderer = SanctuaryDspRenderer(
+                sampleRate = sampleRate,
+                frameCount = frameCount,
+                composer = composer
+            )
+            audioThread = Thread({
+                runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+                runStreamingAudioLoop(renderer)
+            }, "RippleGardenAcousticEngine").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    private fun nudgeActiveTrack() {
+        synchronized(trackLock) {
+            activeTrack?.pauseAndFlush()
+        }
+    }
+
+    internal fun notifyAudioRouteChanged() {
+        val now = System.nanoTime()
+        lastRouteChangeNanos.set(now)
+        val prevFocusLoss = lastFocusLossNanos.get()
+        val focusLossAgeNanos = now - prevFocusLoss
+        if (focusPaused.get() &&
+            prevFocusLoss != 0L &&
+            focusLossAgeNanos in 0L..ROUTE_FOCUS_WINDOW_NANOS
+        ) {
+            focusLostNearRouteChange.set(true)
+        }
+        routeGeneration.incrementAndGet()
+        nudgeActiveTrack()
+    }
+
+    internal fun handleAudioFocusChange(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                focusPaused.set(false)
+                focusLostNearRouteChange.set(false)
+                focusDuckScale = 1f
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                focusDuckScale = 0.25f
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                val now = System.nanoTime()
+                lastFocusLossNanos.set(now)
+                val lastRoute = lastRouteChangeNanos.get()
+                val routeAgeNanos = now - lastRoute
+                if (lastRoute != 0L && routeAgeNanos in 0L..ROUTE_FOCUS_WINDOW_NANOS) {
+                    focusLostNearRouteChange.set(true)
+                }
+                focusPaused.set(true)
+            }
+        }
+    }
+
+    internal val isFocusPausedForTest: Boolean
+        get() = focusPaused.get()
 
     // ==================== CHORD-LOCKED INTERACTIVE GAMEPLAY AUDIO ====================
 
@@ -950,78 +1052,132 @@ class PondAudioEngine(
     }
 
     /**
-     * Single-thread kernel-paced AudioTrack streaming loop.
-     * ZERO Thread.sleep() polling during active playback; generous ~340ms hardware FIFO prefilled
-     * with ~256ms before track.play() so underruns and jitter are eliminated at the root.
+     * Resilient single-thread kernel-paced AudioTrack streaming loop.
+     *
+     * Automatically releases and recreates the underlying [AudioTrack] whenever:
+     * - Bluetooth / headset / USB audio devices connect or disconnect (`routeGeneration` changes)
+     * - `AudioTrack.write` returns `ERROR_DEAD_OBJECT` or another error code
+     * - `AudioTrack` stalls (`written == 0` repeatedly) or drops out of `PLAYSTATE_PLAYING`
+     * - The app resumes from background / silence (guaranteeing binding to the active route)
      */
     private fun runStreamingAudioLoop(renderer: SanctuaryDspRenderer) {
-        val bytesPerFrame = 4 // stereo 16-bit PCM
-        val chunkBytes = frameCount * bytesPerFrame
-        val minBufBytes = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_STEREO,
-            AudioFormat.ENCODING_PCM_16BIT
-        ).coerceAtLeast(chunkBytes)
-
-        // Generous ~340ms hardware AudioTrack FIFO (8 chunks of 2048 frames @ 48 kHz = 65,536 bytes)
-        val desiredBufferBytes = maxOf(minBufBytes * 6, chunkBytes * 8)
-        val trackBufferBytes = ((desiredBufferBytes + chunkBytes - 1) / chunkBytes) * chunkBytes
-
-        val track = runCatching {
-            AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                        .build()
-                )
-                .setBufferSizeInBytes(trackBufferBytes)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-        }.getOrNull() ?: return
-
         val pcmBuf = ShortArray(frameCount * 2)
-        val prefillTargetChunks = 6 // ~256 ms pre-filled BEFORE track.play()
+        var track: AudioOutputTrack? = null
         var isTrackPlaying = false
         var prefilledChunks = 0
+        var prefillTargetChunks = 3
         var wasSilenced = false
+        var observedRouteGen = routeGeneration.get()
+        var consecutiveZeroWrites = 0
+
+        fun releaseCurrentTrack() {
+            val current = track ?: return
+            track = null
+            synchronized(trackLock) {
+                if (activeTrack === current) {
+                    activeTrack = null
+                }
+            }
+            current.stopAndRelease()
+            isTrackPlaying = false
+            prefilledChunks = 0
+            consecutiveZeroWrites = 0
+        }
+
+        fun sleepQuietly(ms: Long): Boolean {
+            if (ms <= 0L) return running.get()
+            return try {
+                Thread.sleep(ms)
+                running.get()
+            } catch (_: InterruptedException) {
+                false
+            }
+        }
 
         try {
             while (running.get()) {
+                // 1. Handle Bluetooth / headset / USB audio output route transitions cleanly
+                val currentRouteGen = routeGeneration.get()
+                if (currentRouteGen != observedRouteGen) {
+                    releaseCurrentTrack()
+                    renderer.prepareSmoothFadeIn()
+                    val settleNanos = routeSettleDelayMs * 1_000_000L
+                    while (running.get()) {
+                        val elapsed = System.nanoTime() - lastRouteChangeNanos.get()
+                        if (elapsed >= settleNanos) break
+                        val remainingMs = ((settleNanos - elapsed) / 1_000_000L).coerceIn(10L, 40L)
+                        if (!sleepQuietly(remainingMs)) break
+                    }
+                    observedRouteGen = routeGeneration.get()
+                    if (!running.get()) break
+                    if (!paused.get() && focusPaused.get() &&
+                        focusLostNearRouteChange.compareAndSet(true, false)
+                    ) {
+                        requestAudioFocus()
+                    }
+                    continue
+                }
+
+                // 2. If focus was transiently disturbed right after a route change, reclaim once settled
+                if (!paused.get() && focusPaused.get() && focusLostNearRouteChange.get()) {
+                    val latestEventNanos = maxOf(lastRouteChangeNanos.get(), lastFocusLossNanos.get())
+                    val reclaimDelayNanos = routeFocusReclaimDelayMs * 1_000_000L
+                    if (System.nanoTime() - latestEventNanos >= reclaimDelayNanos) {
+                        if (focusLostNearRouteChange.compareAndSet(true, false)) {
+                            requestAudioFocus()
+                        }
+                    }
+                }
+
                 val s = settingsRef.get()
                 val shouldSilence = paused.get() || focusPaused.get() || s.audioMode == AudioMode.SILENT
 
+                // 3. Park cleanly while paused/backgrounded/silent and release AudioTrack so route
+                //    changes in the background never leave a stale hardware stream behind
                 if (shouldSilence && renderer.masterFade < 0.0008f) {
-                    // Drain queued commands and cleanly park AudioTrack with zero click
                     cmdReadIdx.set(cmdWriteIdx.get())
                     if (!wasSilenced) {
-                        if (isTrackPlaying) {
+                        if (track != null && isTrackPlaying) {
                             pcmBuf.fill(0)
-                            track.write(pcmBuf, 0, pcmBuf.size, AudioTrack.WRITE_BLOCKING)
-                            runCatching {
-                                track.pause()
-                                track.flush()
-                            }
-                            isTrackPlaying = false
-                            prefilledChunks = 0
+                            runCatching { track?.writeBlocking(pcmBuf, 0, pcmBuf.size) }
                         }
+                        releaseCurrentTrack()
                         renderer.resetForSilence()
                         currentAudioPulse = 0f
                         wasSilenced = true
                     }
-                    try {
-                        Thread.sleep(30)
-                    } catch (_: InterruptedException) {
-                        break
-                    }
+                    if (!sleepQuietly(30L)) break
                     continue
+                }
+
+                // 4. Create (or recreate) a healthy AudioTrack bound to the currently active output route
+                val currentTrack = track ?: run {
+                    val created = runCatching { trackFactory(sampleRate, frameCount) }.getOrNull()
+                    if (created == null) {
+                        if (!sleepQuietly(retryBackoffMs)) break
+                        continue
+                    }
+                    track = created
+                    synchronized(trackLock) {
+                        activeTrack = created
+                    }
+                    isTrackPlaying = false
+                    prefilledChunks = 0
+                    consecutiveZeroWrites = 0
+
+                    val bufferChunks = created.bufferSizeInFrames / frameCount
+                    prefillTargetChunks = if (bufferChunks <= 2) 0 else (bufferChunks - 2).coerceIn(1, 4)
+                    if (prefillTargetChunks == 0) {
+                        val started = runCatching { created.play() }.isSuccess
+                        if (started) {
+                            isTrackPlaying = true
+                        } else {
+                            releaseCurrentTrack()
+                            if (!sleepQuietly(retryBackoffMs)) break
+                            continue
+                        }
+                    }
+                    created
                 }
 
                 wasSilenced = false
@@ -1035,106 +1191,88 @@ class PondAudioEngine(
                 currentChordName = composer.currentChord.name
                 currentKeyLabel = composer.currentKeyLabel
 
-                // Write chunk directly into kernel-paced AudioTrack FIFO
-                val written = track.write(pcmBuf, 0, pcmBuf.size, AudioTrack.WRITE_BLOCKING)
-                if (written < 0) {
-                    // Recover gracefully if audio device route changed (e.g. Bluetooth headphones)
-                    runCatching {
-                        track.pause()
-                        track.flush()
-                    }
-                    isTrackPlaying = false
-                    prefilledChunks = 0
-                    try {
-                        Thread.sleep(40)
-                    } catch (_: InterruptedException) {
+                // 5. Write chunk into kernel-paced AudioTrack FIFO with full error/stall/route recovery
+                var offset = 0
+                var writeFailed = false
+                while (offset < pcmBuf.size && running.get() && routeGeneration.get() == observedRouteGen) {
+                    val written = runCatching {
+                        currentTrack.writeBlocking(pcmBuf, offset, pcmBuf.size - offset)
+                    }.getOrDefault(AudioTrack.ERROR_DEAD_OBJECT)
+
+                    if (written < 0) {
+                        writeFailed = true
                         break
+                    } else if (written == 0) {
+                        consecutiveZeroWrites++
+                        if (consecutiveZeroWrites >= MAX_CONSECUTIVE_ZERO_WRITES ||
+                            routeGeneration.get() != observedRouteGen
+                        ) {
+                            writeFailed = true
+                            break
+                        }
+                        if (!sleepQuietly(10L)) break
+                    } else {
+                        consecutiveZeroWrites = 0
+                        offset += written
                     }
+                }
+
+                if (!running.get()) break
+                if (routeGeneration.get() != observedRouteGen) {
+                    // Loop back to step 1 immediately to release and settle on the new route
+                    continue
+                }
+                if (writeFailed) {
+                    releaseCurrentTrack()
+                    renderer.prepareSmoothFadeIn()
+                    if (!sleepQuietly(retryBackoffMs)) break
                     continue
                 }
 
+                // 6. Start playback after safe prefill, or recover if AudioFlinger stopped the track
                 if (!isTrackPlaying) {
                     prefilledChunks++
                     if (prefilledChunks >= prefillTargetChunks) {
-                        track.play()
-                        isTrackPlaying = true
+                        val started = runCatching { currentTrack.play() }.isSuccess
+                        if (started) {
+                            isTrackPlaying = true
+                        } else {
+                            releaseCurrentTrack()
+                            renderer.prepareSmoothFadeIn()
+                            if (!sleepQuietly(retryBackoffMs)) break
+                            continue
+                        }
                     }
+                } else if (!currentTrack.isPlaying) {
+                    releaseCurrentTrack()
+                    renderer.prepareSmoothFadeIn()
+                    if (!sleepQuietly(retryBackoffMs)) break
+                    continue
                 }
             }
-        } catch (_: Throwable) {
-            // Audio fails gracefully if host subsystem is unavailable
         } finally {
-            runCatching {
-                if (isTrackPlaying) {
-                    track.pause()
-                    track.flush()
-                }
-                track.stop()
-                track.release()
-            }
+            releaseCurrentTrack()
         }
     }
 
     // ==================== ANDROID AUDIO FOCUS ====================
 
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                focusPaused.set(false)
-                focusDuckScale = 1f
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                focusDuckScale = 0.25f
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                focusPaused.set(true)
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION")
     private fun requestAudioFocus() {
-        val ctx = appContext ?: return
-        runCatching {
-            val am = audioManager ?: (ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
-                ?.also { audioManager = it } ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setAcceptsDelayedFocusGain(true)
-                    .setOnAudioFocusChangeListener(focusListener)
-                    .build()
-                    .also { focusRequest = it }
-                am.requestAudioFocus(req)
-            } else {
-                am.requestAudioFocus(
-                    focusListener,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN
-                )
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun abandonAudioFocus() {
-        val am = audioManager ?: return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                focusRequest?.let { am.abandonAudioFocusRequest(it) }
-            } else {
-                am.abandonAudioFocus(focusListener)
-            }
+        val result = focusRequestOverride?.invoke() ?: routeAndFocusManager.requestAudioFocus()
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            focusPaused.set(false)
+            focusLostNearRouteChange.set(false)
+            focusDuckScale = 1f
         }
     }
 
     companion object {
+        private const val DEFAULT_ROUTE_SETTLE_DELAY_MS = 180L
+        private const val DEFAULT_RETRY_BACKOFF_MS = 150L
+        private const val DEFAULT_ROUTE_FOCUS_RECLAIM_DELAY_MS = 250L
+        private const val ROUTE_FOCUS_WINDOW_NANOS = 2_500_000_000L
+        private const val MAX_CONSECUTIVE_ZERO_WRITES = 3
+
         private fun detectNativeSampleRate(): Int {
             val nativeRate = runCatching {
                 AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC)

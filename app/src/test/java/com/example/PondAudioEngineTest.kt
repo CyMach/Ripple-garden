@@ -1,6 +1,9 @@
 package com.example
 
+import android.media.AudioManager
+import android.media.AudioTrack
 import com.example.audio.AudioDspPrimitives
+import com.example.audio.AudioOutputTrack
 import com.example.audio.InstrumentKind
 import com.example.audio.MusicContext
 import com.example.audio.PondAudioEngine
@@ -12,8 +15,12 @@ import com.example.model.PondTheme
 import com.example.model.SoundscapeStyle
 import com.example.model.UserSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -258,5 +265,166 @@ class PondAudioEngineTest {
             }
         }
         assertTrue("Click detected during live world switching: maxSwitchDelta=$maxSwitchDelta", maxSwitchDelta < 4800)
+    }
+
+    private class FakeAudioOutputTrack(
+        override val bufferSizeInFrames: Int = 2048 * 8,
+        private val failWithDeadObjectAfterWrites: Int = Int.MAX_VALUE,
+        private val failOnPlay: Boolean = false
+    ) : AudioOutputTrack {
+        val writes = AtomicInteger(0)
+        val released = AtomicBoolean(false)
+        val pausedAndFlushed = AtomicBoolean(false)
+        private val playingState = AtomicBoolean(false)
+
+        override val isPlaying: Boolean
+            get() = playingState.get() && !released.get()
+
+        override fun writeBlocking(pcm: ShortArray, offset: Int, size: Int): Int {
+            if (released.get()) return AudioTrack.ERROR_DEAD_OBJECT
+            val count = writes.incrementAndGet()
+            if (count > failWithDeadObjectAfterWrites) {
+                return AudioTrack.ERROR_DEAD_OBJECT
+            }
+            try {
+                Thread.sleep(2)
+            } catch (_: InterruptedException) {
+                return AudioTrack.ERROR_INVALID_OPERATION
+            }
+            return size
+        }
+
+        override fun play() {
+            if (failOnPlay) throw IllegalStateException("AudioTrack play failed on dead route")
+            playingState.set(true)
+        }
+
+        override fun pauseAndFlush() {
+            pausedAndFlushed.set(true)
+            playingState.set(false)
+        }
+
+        override fun stopAndRelease() {
+            playingState.set(false)
+            released.set(true)
+        }
+    }
+
+    private fun awaitCondition(timeoutMs: Long = 2500L, predicate: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (predicate()) return true
+            Thread.sleep(10)
+        }
+        return predicate()
+    }
+
+    @Test
+    fun recoversAutomaticallyFromDeadAudioTrackAndPlayExceptions() {
+        val createdTracks = CopyOnWriteArrayList<FakeAudioOutputTrack>()
+        val engine = PondAudioEngine(
+            context = null,
+            overrideSampleRate = 48000,
+            trackFactory = { _, _ ->
+                val index = createdTracks.size
+                val track = when (index) {
+                    // Track 0 fails with ERROR_DEAD_OBJECT mid-stream (typical Bluetooth disconnect)
+                    0 -> FakeAudioOutputTrack(failWithDeadObjectAfterWrites = 5)
+                    // Track 1 throws IllegalStateException on play() (Bluetooth handoff race)
+                    1 -> FakeAudioOutputTrack(failOnPlay = true)
+                    // Track 2 succeeds and keeps streaming smoothly
+                    else -> FakeAudioOutputTrack()
+                }
+                createdTracks.add(track)
+                track
+            },
+            routeSettleDelayMs = 15L,
+            retryBackoffMs = 15L,
+            routeFocusReclaimDelayMs = 20L,
+            focusRequestOverride = { AudioManager.AUDIOFOCUS_REQUEST_GRANTED }
+        )
+
+        try {
+            engine.start()
+            val recovered = awaitCondition {
+                createdTracks.size >= 3 &&
+                    createdTracks[0].released.get() &&
+                    createdTracks[1].released.get() &&
+                    createdTracks[2].isPlaying &&
+                    createdTracks[2].writes.get() >= 6
+            }
+            assertTrue(
+                "Engine should release dead/failed tracks and resume streaming on track #3 (created=${createdTracks.size})",
+                recovered
+            )
+        } finally {
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun recoversSmoothlyAcrossBluetoothConnectAndDisconnectRouteChanges() {
+        val createdTracks = CopyOnWriteArrayList<FakeAudioOutputTrack>()
+        val focusRequests = AtomicInteger(0)
+        val engine = PondAudioEngine(
+            context = null,
+            overrideSampleRate = 48000,
+            trackFactory = { _, _ ->
+                FakeAudioOutputTrack().also { createdTracks.add(it) }
+            },
+            routeSettleDelayMs = 20L,
+            retryBackoffMs = 15L,
+            routeFocusReclaimDelayMs = 25L,
+            focusRequestOverride = {
+                focusRequests.incrementAndGet()
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+        )
+
+        try {
+            engine.start()
+            assertTrue(
+                "Initial AudioTrack should start playing",
+                awaitCondition { createdTracks.size == 1 && createdTracks[0].isPlaying }
+            )
+
+            // Simulate Bluetooth connect + spurious transient focus loss during BT handoff
+            engine.notifyAudioRouteChanged()
+            engine.handleAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+
+            assertTrue(
+                "Engine should release old speaker track, reclaim focus, and resume on Bluetooth track",
+                awaitCondition {
+                    createdTracks.size >= 2 &&
+                        createdTracks[0].released.get() &&
+                        !engine.isFocusPausedForTest &&
+                        createdTracks[1].isPlaying &&
+                        createdTracks[1].writes.get() >= 5
+                }
+            )
+
+            // Simulate Bluetooth disconnect back to speaker
+            engine.notifyAudioRouteChanged()
+            assertTrue(
+                "Engine should release Bluetooth track and seamlessly resume on speaker track",
+                awaitCondition {
+                    createdTracks.size >= 3 &&
+                        createdTracks[1].released.get() &&
+                        createdTracks[2].isPlaying &&
+                        createdTracks[2].writes.get() >= 5
+                }
+            )
+
+            // Independent focus loss (e.g. another music app) should stay paused until resume/gain
+            Thread.sleep(60)
+            engine.handleAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+            assertTrue("Focus loss should pause playback", engine.isFocusPausedForTest)
+
+            // Returning to foreground (setPaused(false)) when focus is granted must clear focusPaused
+            engine.setPaused(false)
+            assertFalse("Resuming with granted focus should clear focusPaused", engine.isFocusPausedForTest)
+        } finally {
+            engine.stop()
+        }
     }
 }
