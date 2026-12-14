@@ -24,6 +24,12 @@
     <string name="onboarding_step_2">Tap the water behind the seed to create a ripple.</string>
     <string name="onboarding_step_3">Every ripple changes the path.</string>
 
+    <!-- Boot Audio Notice -->
+    <string name="boot_earphone_title">Earphones Recommended</string>
+    <string name="boot_earphone_subtitle">For the full acoustic soundscape of gentle water ripples and blooming chimes.</string>
+    <string name="boot_earphone_skip_hint">Tap anywhere to enter</string>
+    <string name="boot_earphone_icon_desc">Headphones recommended for the best sound experience</string>
+
     <!-- Modes & Chapters -->
     <string name="chapter_morning">Morning Pond</string>
     <string name="chapter_twilight">Twilight Pond</string>

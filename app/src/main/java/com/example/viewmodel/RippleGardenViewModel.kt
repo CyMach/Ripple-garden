@@ -84,6 +84,7 @@ data class RippleGardenUiState(
     val harmonicBannerText: String? = null,
     val showJournalSheet: Boolean = false,
     val showSoundSanctuary: Boolean = false,
+    val showBootAudioNotice: Boolean = true,
     val currentChordName: String = "D min9",
     val currentKeyLabel: String = "D Dorian • Dusk",
     val onboardingStep: Int = 0,
@@ -538,6 +539,14 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         audioEngine.playUiTap()
         _uiState.update { it.copy(showSoundSanctuary = false) }
         syncMusicContext()
+    }
+
+    fun dismissBootAudioNotice(fromUserTap: Boolean = false) {
+        if (!_uiState.value.showBootAudioNotice) return
+        if (fromUserTap) {
+            audioEngine.playUiTap()
+        }
+        _uiState.update { it.copy(showBootAudioNotice = false) }
     }
 
     fun previewHarmonyChord() {

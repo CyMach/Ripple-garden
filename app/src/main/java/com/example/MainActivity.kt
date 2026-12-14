@@ -29,6 +29,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.screens.BootAudioNoticeOverlay
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.GardenJournalOverlay
 import com.example.ui.screens.HomeScreen
@@ -256,6 +257,19 @@ fun RippleGardenApp(
                     onAmbientVolumeChange = viewModel::previewAmbientVolume,
                     onVolumeCommit = viewModel::commitVolumeSettings,
                     onPreviewChord = viewModel::previewHarmonyChord
+                )
+            }
+
+            AnimatedVisibility(
+                visible = uiState.showBootAudioNotice,
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(if (uiState.settings.reducedMotion) 220 else 650))
+            ) {
+                BootAudioNoticeOverlay(
+                    reducedMotion = uiState.settings.reducedMotion,
+                    audioPulseProvider = audioPulseProvider,
+                    onAutoDismiss = { viewModel.dismissBootAudioNotice(fromUserTap = false) },
+                    onUserDismiss = { viewModel.dismissBootAudioNotice(fromUserTap = true) }
                 )
             }
         }
