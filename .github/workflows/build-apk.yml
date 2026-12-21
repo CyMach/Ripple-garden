@@ -34,12 +34,18 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Accept Android SDK licenses
+      - name: Install Android SDK & accept licenses
         run: |
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          if [ -n "$SDK_DIR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -z "$SDK_DIR" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager not found (ANDROID_HOME='$ANDROID_HOME', ANDROID_SDK_ROOT='$ANDROID_SDK_ROOT')."
+            exit 1
           fi
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
       - name: Prepare debug keystore
         run: |
@@ -60,6 +66,7 @@ jobs:
           fi
 
       - name: Run unit tests
+        id: unit_tests
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
@@ -68,6 +75,53 @@ jobs:
             GRADLE_CMD="gradle"
           fi
           "$GRADLE_CMD" :app:testDebugUnitTest --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Write unit test summary
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          print("## Unit Test Summary")
+          print("")
+          if not files:
+              print("No JUnit XML reports were generated (Gradle likely failed before tests ran — see the `Run unit tests` step log above).")
+          else:
+              total = failures = errors = skipped = 0
+              failed_cases = []
+              for path in files:
+                  root = ET.parse(path).getroot()
+                  total += int(root.attrib.get("tests", 0))
+                  failures += int(root.attrib.get("failures", 0))
+                  errors += int(root.attrib.get("errors", 0))
+                  skipped += int(root.attrib.get("skipped", 0))
+                  for tc in root.findall("testcase"):
+                      bad = tc.find("failure")
+                      if bad is None:
+                          bad = tc.find("error")
+                      if bad is not None:
+                          text_lines = (bad.text or "").strip().splitlines()
+                          msg = bad.attrib.get("message") or (text_lines[0] if text_lines else "Unknown failure")
+                          failed_cases.append((tc.attrib.get("classname", ""), tc.attrib.get("name", ""), msg))
+              print(f"- **Outcome:** `${{ steps.unit_tests.outcome }}`")
+              print(f"- **Total:** {total} | **Passed:** {total - failures - errors - skipped} | **Failures:** {failures} | **Errors:** {errors} | **Skipped:** {skipped}")
+              if failed_cases:
+                  print("")
+                  print("### Failed Tests")
+                  for cls, name, msg in failed_cases:
+                      print(f"- `{cls}.{name}` — {msg}")
+          PY
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Build Android APK
         run: |

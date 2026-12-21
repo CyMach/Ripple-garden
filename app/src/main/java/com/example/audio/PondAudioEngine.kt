@@ -627,6 +627,11 @@ class PondAudioEngine internal constructor(
     internal val isFocusPausedForTest: Boolean
         get() = focusPaused.get()
 
+    internal fun expireRouteChangeWindowForTest() {
+        lastRouteChangeNanos.set(0L)
+        focusLostNearRouteChange.set(false)
+    }
+
     // ==================== CHORD-LOCKED INTERACTIVE GAMEPLAY AUDIO ====================
 
     /**

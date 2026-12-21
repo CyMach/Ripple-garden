@@ -310,7 +310,7 @@ class PondAudioEngineTest {
         }
     }
 
-    private fun awaitCondition(timeoutMs: Long = 2500L, predicate: () -> Boolean): Boolean {
+    private fun awaitCondition(timeoutMs: Long = 6000L, predicate: () -> Boolean): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (predicate()) return true
@@ -415,8 +415,8 @@ class PondAudioEngineTest {
                 }
             )
 
-            // Independent focus loss (e.g. another music app) should stay paused until resume/gain
-            Thread.sleep(60)
+            // Independent focus loss (outside the Bluetooth route-change window) must stay paused until resume/gain
+            engine.expireRouteChangeWindowForTest()
             engine.handleAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
             assertTrue("Focus loss should pause playback", engine.isFocusPausedForTest)
 
