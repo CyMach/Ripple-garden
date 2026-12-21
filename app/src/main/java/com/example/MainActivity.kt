@@ -35,6 +35,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.auth.isFirebaseConfigured
 import com.example.auth.signOutGoogleAccount
 import com.example.model.GameWorld
 import com.example.ui.screens.AuthScreen
@@ -83,19 +84,30 @@ fun RippleGardenRoot() {
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val rootScope = rememberCoroutineScope()
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    val firebaseReady = remember(application) { isFirebaseConfigured(application) }
+    var currentUser by remember(firebaseReady) {
+        mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+    }
+    DisposableEffect(firebaseReady) {
+        if (!firebaseReady) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
     if (user == null) {
         RippleGardenTheme(gameWorld = GameWorld.CLASSIC_GARDEN) {
-            AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+            AuthScreen(
+                onAuthSuccess = {
+                    currentUser = if (firebaseReady) Firebase.auth.currentUser else null
+                }
+            )
         }
     } else {
         val uid = user.uid

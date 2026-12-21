@@ -47,6 +47,19 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
 
+      - name: Prepare Firebase config (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+            chmod 600 app/google-services.json
+            python3 -c 'import json; json.load(open("app/google-services.json"))'
+            echo "Decoded app/google-services.json from GitHub Secret."
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret is not configured. Build and unit tests will still run, but Google Sign-In and Cloud Sync will be disabled in this APK."
+          fi
+
       - name: Prepare debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
@@ -132,6 +145,15 @@ jobs:
             GRADLE_CMD="gradle"
           fi
           "$GRADLE_CMD" :app:assembleDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
+
+      - name: Clean up temporary Firebase config
+        if: always()
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            rm -f app/google-services.json
+          fi
 
       - name: Prepare downloadable APK file
         run: |
