@@ -120,7 +120,26 @@ jobs:
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Run unit & security integrity tests
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              keytool -genkey -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Run unit tests
+        id: unit_tests
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             chmod +x ./gradlew
@@ -128,7 +147,44 @@ jobs:
           else
             GRADLE_CMD="gradle"
           fi
-          "$GRADLE_CMD" :app:testDebugUnitTest :app:lintDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
+          "$GRADLE_CMD" :app:testDebugUnitTest --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Run Android Lint security checks
+        id: android_lint
+        if: "!cancelled()"
+        run: |
+          if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x ./gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            GRADLE_CMD="gradle"
+          fi
+          "$GRADLE_CMD" :app:lintDebug --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Write Android checks summary
+        if: always()
+        run: |
+          {
+            echo "## Android Lint Security & Unit Tests Summary"
+            echo ""
+            echo "| Check | Outcome |"
+            echo "| --- | --- |"
+            echo "| Unit tests (\`:app:testDebugUnitTest\`) | \`${{ steps.unit_tests.outcome }}\` |"
+            echo "| Android Lint (\`:app:lintDebug\`) | \`${{ steps.android_lint.outcome }}\` |"
+            if [ -f app/build/reports/lint-results-debug.txt ]; then
+              echo ""
+              echo "Lint summary: \`$(tail -n 1 app/build/reports/lint-results-debug.txt)\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Unit Test Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload Android Lint Security Report
         if: always()
@@ -136,4 +192,5 @@ jobs:
         with:
           name: android-lint-report
           path: app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
           retention-days: 30

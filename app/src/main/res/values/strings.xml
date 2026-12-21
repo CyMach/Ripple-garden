@@ -103,6 +103,7 @@
     <string name="auth_sign_in_google">Sign in with Google</string>
     <string name="auth_signing_in">Signing in…</string>
     <string name="auth_cancelled_notice">Sign-in was cancelled. Select a Google account to enter Ripple Garden.</string>
+    <string name="auth_no_credential_error">No Google account found on this device. Add one in Settings and try again.</string>
     <string name="settings_account_section">Google Account &amp; Cloud Sync</string>
     <string name="settings_sync_now">Sync Now</string>
     <string name="settings_sign_out">Sign Out</string>
