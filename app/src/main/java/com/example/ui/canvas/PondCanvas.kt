@@ -1381,7 +1381,9 @@ private fun DrawScope.drawCapillaryRipple(
     val alpha = ripple.alpha
     if (alpha <= 0.005f || r <= 1f) return
 
-    val ringColor = ripple.tintColor?.let { seedPaletteFor(it).halo } ?: palette.rippleColor
+    val ringColor = ripple.ownerColorArgb?.let { Color(it.toULong()) }
+        ?: ripple.tintColor?.let { seedPaletteFor(it).halo }
+        ?: palette.rippleColor
 
     if (r > 10f) {
         drawCircle(

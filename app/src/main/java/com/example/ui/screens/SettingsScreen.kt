@@ -27,10 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -65,8 +72,11 @@ import com.example.model.GameWorld
 import com.example.model.KoiStyle
 import com.example.model.ParticleStyle
 import com.example.model.PondTheme
+import com.example.model.PurchaseHistoryItem
+import com.example.model.PurchaseStatus
 import com.example.model.SoundscapeStyle
 import com.example.model.StoreProduct
+import com.example.model.SyncStatus
 import com.example.ui.theme.LocalWorldStyle
 import com.example.ui.theme.MutedMistText
 import com.example.ui.theme.PaleCyanGlow
@@ -76,6 +86,8 @@ import com.example.ui.theme.SoftLotusPink
 import com.example.ui.theme.SoftMistText
 import com.example.ui.theme.WarmGoldAccent
 import com.example.viewmodel.RippleGardenUiState
+import java.text.DateFormat
+import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,15 +114,19 @@ fun SettingsScreen(
     onSoundscapeStyleChange: (SoundscapeStyle) -> Unit,
     onOpenStore: () -> Unit,
     onResetProgress: () -> Unit,
+    onSyncNow: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     onToggleDebugPreviewProduct: (StoreProduct, Boolean) -> Unit = { _, _ -> },
     onClearDebugPreviewProducts: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     val settings = uiState.settings
     val entitlements = uiState.entitlements
+    val account = uiState.account
     val totalPetals = uiState.progress.totalPetals
     val worldStyle = LocalWorldStyle.current
 
@@ -171,7 +187,175 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 0. Game World Theme Selector (hidden in v1.0; planned for v1.1 expansion)
+                // 0. Google Account & Cloud Sync
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_account_section)) {
+                        val initials = remember(account.displayName, account.email) {
+                            val src = account.displayName.ifBlank { account.email }.trim()
+                            src.firstOrNull()?.uppercaseChar()?.toString() ?: "G"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .background(PaleCyanGlow.copy(alpha = 0.22f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = initials,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PaleCyanGlow
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = account.displayName.ifBlank { "Google Account" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = SoftMistText
+                                )
+                                if (account.email.isNotBlank()) {
+                                    Text(
+                                        text = account.email,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MutedMistText,
+                                        modifier = Modifier.testTag("settings_account_email")
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val (syncLabel, syncColor) = when (account.syncStatus) {
+                            SyncStatus.SYNCED -> "Synced to Google Cloud" to PaleCyanGlow
+                            SyncStatus.SYNCING -> "Syncing…" to WarmGoldAccent
+                            SyncStatus.OFFLINE -> "Offline — cached locally" to WarmGoldAccent
+                            SyncStatus.ERROR -> "Sync paused — tap to retry" to SoftLotusPink
+                            SyncStatus.IDLE -> "Ready to sync" to MutedMistText
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = syncColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, syncColor.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                when (account.syncStatus) {
+                                    SyncStatus.SYNCING -> CircularProgressIndicator(
+                                        color = syncColor,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    SyncStatus.SYNCED -> Icon(
+                                        imageVector = Icons.Rounded.CloudDone,
+                                        contentDescription = null,
+                                        tint = syncColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    else -> Icon(
+                                        imageVector = Icons.Rounded.CloudOff,
+                                        contentDescription = null,
+                                        tint = syncColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = account.syncError ?: syncLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = syncColor,
+                                    modifier = Modifier.testTag("settings_sync_status")
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onSyncNow,
+                                enabled = account.syncStatus != SyncStatus.SYNCING,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, PaleCyanGlow.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_sync_now_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    tint = PaleCyanGlow,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_sync_now), color = PaleCyanGlow)
+                            }
+
+                            OutlinedButton(
+                                onClick = { showSignOutDialog = true },
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, SoftLotusPink.copy(alpha = 0.48f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("settings_sign_out_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = null,
+                                    tint = SoftLotusPink,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.settings_sign_out), color = SoftLotusPink)
+                            }
+                        }
+                    }
+                }
+
+                // 0b. Synced In-App Purchase History
+                item {
+                    SettingsCard(title = stringResource(R.string.settings_purchase_history_section)) {
+                        if (account.purchaseHistory.isEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = MutedMistText.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_purchase_history_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MutedMistText
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                account.purchaseHistory.forEach { item ->
+                                    PurchaseHistoryRow(item = item)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 0c. Game World Theme Selector (hidden in v1.0; planned for v1.1 expansion)
                 if (GameWorld.ENABLE_EXTRA_WORLDS) {
                     item {
                         SettingsCard(title = "Game World Theme") {
@@ -475,7 +659,7 @@ fun SettingsScreen(
                 item {
                     SettingsCard(title = stringResource(R.string.settings_data_section)) {
                         Text(
-                            text = "All progress and settings are stored safely on your device — no internet or account required.",
+                            text = stringResource(R.string.settings_cloud_data_summary),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MutedMistText
                         )
@@ -633,6 +817,43 @@ fun SettingsScreen(
         )
     }
 
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            containerColor = Color(0xFF122836),
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_sign_out_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = SoftMistText
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.settings_sign_out_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MutedMistText
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag("settings_confirm_sign_out_button")
+                ) {
+                    Text(stringResource(R.string.settings_sign_out), color = SoftLotusPink)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) {
+                    Text(stringResource(R.string.btn_cancel), color = PaleCyanGlow)
+                }
+            }
+        )
+    }
+
     if (showPrivacyDialog) {
         AlertDialog(
             onDismissRequest = { showPrivacyDialog = false },
@@ -664,6 +885,69 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun PurchaseHistoryRow(item: PurchaseHistoryItem) {
+    val dateText = remember(item.purchasedAtMillis) {
+        val millis = item.purchasedAtMillis
+        if (millis != null && millis > 0L) {
+            DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(millis))
+        } else {
+            "Verified"
+        }
+    }
+    val statusColor = when (item.status) {
+        PurchaseStatus.PURCHASED, PurchaseStatus.RESTORED -> PaleCyanGlow
+        PurchaseStatus.PENDING -> WarmGoldAccent
+        PurchaseStatus.REVOKED -> SoftLotusPink
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0x400A1B26),
+        border = BorderStroke(1.dp, PondCardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("purchase_history_${item.productId}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = statusColor,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.productTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SoftMistText
+                )
+                Text(
+                    text = buildString {
+                        append(dateText)
+                        append(" • ")
+                        append(item.status.name.lowercase().replaceFirstChar { it.uppercase() })
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MutedMistText
+                )
+            }
+            if (!item.priceDisplay.isNullOrBlank()) {
+                Text(
+                    text = item.priceDisplay,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = WarmGoldAccent
+                )
+            }
+        }
     }
 }
 

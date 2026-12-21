@@ -448,6 +448,47 @@ internal class MusicalComposer {
     var currentBeatPhase: Float = 0f
         private set
 
+    @Volatile
+    var currentGlobalBarIndex: Int = 0
+        private set
+
+    @Volatile
+    var deterministicCycleStep: Int = 0
+        private set
+
+    fun totalDeterministicBars(theme: PondTheme, world: GameWorld = GameWorld.CLASSIC_GARDEN): Int {
+        val barsPerChord = when (world) {
+            GameWorld.ROCKET_TOYBOX,
+            GameWorld.RETRO_CAVERN,
+            GameWorld.SPACE_PINBALL -> 1
+            GameWorld.NIGHT_OWL,
+            GameWorld.CLASSIC_GARDEN -> 2
+        }
+        return scoreFor(theme, world).chords.size * barsPerChord
+    }
+
+    fun alignToDeterministicStep(step: Int, theme: PondTheme, world: GameWorld = GameWorld.CLASSIC_GARDEN) {
+        val score = scoreFor(theme, world)
+        val barsPerChord = when (world) {
+            GameWorld.ROCKET_TOYBOX,
+            GameWorld.RETRO_CAVERN,
+            GameWorld.SPACE_PINBALL -> 1
+            GameWorld.NIGHT_OWL,
+            GameWorld.CLASSIC_GARDEN -> 2
+        }
+        val totalBars = score.chords.size * barsPerChord
+        val totalSteps = totalBars * 8
+        val wrapped = step.mod(totalSteps)
+        val globalBar = wrapped / 8
+        stepInBar = wrapped % 8
+        barInPhrase = globalBar % barsPerChord
+        chordIndex = globalBar / barsPerChord
+        currentGlobalBarIndex = globalBar
+        deterministicCycleStep = wrapped
+        currentChord = score.chords[chordIndex]
+        beatAccumSec = 0f
+    }
+
     fun scoreFor(theme: PondTheme, world: GameWorld = GameWorld.CLASSIC_GARDEN): ThemeScore = when (world) {
         GameWorld.ROCKET_TOYBOX -> rocketToyboxScore
         GameWorld.RETRO_CAVERN -> retroCavernScore
@@ -596,6 +637,9 @@ internal class MusicalComposer {
             GameWorld.CLASSIC_GARDEN -> 2
         }
 
+        currentGlobalBarIndex = chordIndex * barsPerChord + barInPhrase
+        deterministicCycleStep = currentGlobalBarIndex * 8 + stepInBar
+
         stepInBar++
         if (stepInBar >= 8) {
             stepInBar = 0
@@ -619,6 +663,8 @@ internal class MusicalComposer {
                 )
             }
         }
+        currentGlobalBarIndex = chordIndex * barsPerChord + barInPhrase
+        deterministicCycleStep = currentGlobalBarIndex * 8 + stepInBar
     }
 
     // ==================== 1. ROCKET TOYBOX: PLAYFUL BOUNCY CARTOON POP ====================

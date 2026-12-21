@@ -14,7 +14,9 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.example.model.BillingUiState
+import com.example.model.PurchaseStatus
 import com.example.model.StoreProduct
+import com.example.model.VerifiedPurchaseEvent
 import com.example.security.AppIntegrityGuard
 import com.example.security.SecurityIntegrityHelper
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +40,8 @@ class PlayBillingManager(
     context: Context,
     private val scope: CoroutineScope,
     private val onPurchasesVerified: suspend (Set<String>) -> Unit,
-    private val onPurchasesReconciled: suspend (Set<String>) -> Unit = onPurchasesVerified
+    private val onPurchasesReconciled: suspend (Set<String>) -> Unit = onPurchasesVerified,
+    private val onPurchaseEvents: suspend (List<VerifiedPurchaseEvent>) -> Unit = {}
 ) : PurchasesUpdatedListener {
 
     private val appContext: Context = context.applicationContext
@@ -302,23 +305,50 @@ class PlayBillingManager(
     ) {
         val acknowledgedIds = mutableSetOf<String>()
         val pendingIds = mutableSetOf<String>()
+        val auditEvents = mutableListOf<VerifiedPurchaseEvent>()
         val unacknowledgedPurchases = mutableListOf<Pair<Purchase, Set<String>>>()
 
         for (purchase in purchases) {
             if (!isStructurallyValidPurchase(purchase)) continue
             val validProducts = SecurityIntegrityHelper.sanitizeProductIds(purchase.products.toSet())
             if (validProducts.isEmpty()) continue
+            val safeOrderId = purchase.orderId?.takeIf { it.isNotBlank() }
 
             when (purchase.purchaseState) {
                 Purchase.PurchaseState.PURCHASED -> {
                     if (purchase.isAcknowledged) {
                         acknowledgedIds.addAll(validProducts)
+                        val status = if (showRestoredMessage || isAuthoritativeQuery) {
+                            PurchaseStatus.RESTORED
+                        } else {
+                            PurchaseStatus.PURCHASED
+                        }
+                        validProducts.forEach { pid ->
+                            auditEvents.add(
+                                VerifiedPurchaseEvent(
+                                    productId = pid,
+                                    orderId = safeOrderId,
+                                    priceDisplay = _billingState.value.localizedPrices[pid],
+                                    status = status
+                                )
+                            )
+                        }
                     } else {
                         unacknowledgedPurchases.add(purchase to validProducts)
                     }
                 }
                 Purchase.PurchaseState.PENDING -> {
                     pendingIds.addAll(validProducts)
+                    validProducts.forEach { pid ->
+                        auditEvents.add(
+                            VerifiedPurchaseEvent(
+                                productId = pid,
+                                orderId = safeOrderId,
+                                priceDisplay = _billingState.value.localizedPrices[pid],
+                                status = PurchaseStatus.PENDING
+                            )
+                        )
+                    }
                 }
                 else -> Unit
             }
@@ -326,13 +356,23 @@ class PlayBillingManager(
 
         // Acknowledge any newly purchased items and grant only after Play confirms acknowledgement
         for ((purchase, validProducts) in unacknowledgedPurchases) {
+            val safeOrderId = purchase.orderId?.takeIf { it.isNotBlank() }
             val ackParams = AcknowledgePurchaseParams.newBuilder()
                 .setPurchaseToken(purchase.purchaseToken)
                 .build()
             billingClient.acknowledgePurchase(ackParams) { ackResult ->
                 if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    val ackEvents = validProducts.map { pid ->
+                        VerifiedPurchaseEvent(
+                            productId = pid,
+                            orderId = safeOrderId,
+                            priceDisplay = _billingState.value.localizedPrices[pid],
+                            status = PurchaseStatus.PURCHASED
+                        )
+                    }
                     scope.launch {
                         onPurchasesVerified(validProducts)
+                        onPurchaseEvents(ackEvents)
                     }
                     _billingState.update {
                         it.copy(statusMessage = "Thank you for supporting Ripple Garden!")
@@ -361,15 +401,22 @@ class PlayBillingManager(
             if (unacknowledgedPurchases.isEmpty()) {
                 scope.launch {
                     onPurchasesReconciled(acknowledgedIds)
+                    if (auditEvents.isNotEmpty()) onPurchaseEvents(auditEvents)
                 }
             } else if (acknowledgedIds.isNotEmpty()) {
                 scope.launch {
                     onPurchasesVerified(acknowledgedIds)
+                    if (auditEvents.isNotEmpty()) onPurchaseEvents(auditEvents)
                 }
             }
         } else if (acknowledgedIds.isNotEmpty()) {
             scope.launch {
                 onPurchasesVerified(acknowledgedIds)
+                if (auditEvents.isNotEmpty()) onPurchaseEvents(auditEvents)
+            }
+        } else if (auditEvents.isNotEmpty()) {
+            scope.launch {
+                onPurchaseEvents(auditEvents)
             }
         }
     }

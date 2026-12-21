@@ -31,7 +31,17 @@ enum class StoreProduct(
         highlights = listOf(
             "Twilight (11–20), Moonlit (21–30) & Starlight Sanctuary (31–45)",
             "Whispering Lanterns Swirling Eddies (Ponds 46–60)",
-            "Infinite Endless Garden procedural mode"
+            "Includes Endless Garden procedural mode"
+        )
+    ),
+    ENDLESS_GARDEN(
+        productId = "pack_endless_garden",
+        title = "Endless Garden",
+        subtitle = "Infinite procedural ponds for calm replayability",
+        highlights = listOf(
+            "Endless stream of validated procedural pond layouts",
+            "Track your highest stage across synced devices",
+            "Also included in Full Garden Unlock & Complete Sanctuary"
         )
     ),
     SAKURA_SPRING_PACK(
@@ -80,6 +90,11 @@ data class Entitlements(
     val hasFullGarden: Boolean
         get() = hasCompleteBundle || StoreProduct.FULL_GARDEN_UNLOCK.productId in ownedProductIds
 
+    val hasEndlessGarden: Boolean
+        get() = hasCompleteBundle ||
+            hasFullGarden ||
+            StoreProduct.ENDLESS_GARDEN.productId in ownedProductIds
+
     val hasSakuraPack: Boolean
         get() = hasCompleteBundle || StoreProduct.SAKURA_SPRING_PACK.productId in ownedProductIds
 
@@ -93,6 +108,7 @@ data class Entitlements(
         StoreProduct.COMPLETE_SANCTUARY -> hasCompleteBundle ||
             (hasFullGarden && hasSakuraPack && hasAutumnPack && hasWinterPack)
         StoreProduct.FULL_GARDEN_UNLOCK -> hasFullGarden
+        StoreProduct.ENDLESS_GARDEN -> hasEndlessGarden
         StoreProduct.SAKURA_SPRING_PACK -> hasSakuraPack
         StoreProduct.AUTUMN_MAPLE_PACK -> hasAutumnPack
         StoreProduct.WINTER_LANTERNS_PACK -> hasWinterPack
@@ -122,6 +138,52 @@ data class Entitlements(
         const val FREE_PUZZLE_CHAPTER_MAX_LEVEL = 10
     }
 }
+
+enum class PurchaseStatus {
+    PURCHASED,
+    RESTORED,
+    PENDING,
+    REVOKED
+}
+
+@Immutable
+data class VerifiedPurchaseEvent(
+    val productId: String,
+    val orderId: String?,
+    val priceDisplay: String?,
+    val status: PurchaseStatus
+)
+
+@Immutable
+data class PurchaseHistoryItem(
+    val id: String,
+    val productId: String,
+    val productTitle: String,
+    val orderId: String?,
+    val priceDisplay: String?,
+    val status: PurchaseStatus,
+    val purchasedAtMillis: Long?
+)
+
+enum class SyncStatus {
+    IDLE,
+    SYNCING,
+    SYNCED,
+    OFFLINE,
+    ERROR
+}
+
+@Immutable
+data class CloudAccountUiState(
+    val userId: String = "",
+    val displayName: String = "",
+    val email: String = "",
+    val photoUrl: String? = null,
+    val syncStatus: SyncStatus = SyncStatus.IDLE,
+    val lastSyncedAtMillis: Long? = null,
+    val syncError: String? = null,
+    val purchaseHistory: List<PurchaseHistoryItem> = emptyList()
+)
 
 @Immutable
 data class BillingUiState(

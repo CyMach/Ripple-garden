@@ -115,6 +115,16 @@ class PondAudioEngine internal constructor(
     var currentKeyLabel: String = "D Dorian • Dusk"
         private set
 
+    val currentGlobalBarIndex: Int
+        get() = composer.currentGlobalBarIndex
+
+    val currentCycleStep: Int
+        get() = composer.deterministicCycleStep
+
+    fun alignMusicToStep(step: Int, theme: PondTheme, world: GameWorld) {
+        composer.alignToDeterministicStep(step, theme, world)
+    }
+
     // Shared composer reference for live chord-locked interactive SFX queries
     private val composer = MusicalComposer()
 
@@ -680,6 +690,61 @@ class PondAudioEngine internal constructor(
                 delaySec = 0.022f
             )
         }
+    }
+
+    /**
+     * Multiplayer per-bar voiced tap: routes each player's ripple exclusively through their
+     * owned musical bar instrument, stereo pan band, and octave register so multiple players
+     * create rich polyphonic harmony rather than noisy overlapping chimes.
+     */
+    fun playMultiplayerBarTap(
+        instrumentKind: InstrumentKind,
+        stereoPan: Float,
+        octaveLift: Boolean,
+        normalizedX: Float,
+        normalizedY: Float,
+        power: Float,
+        activePlayerCount: Int
+    ) {
+        val s = settingsRef.get()
+        if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
+        val p = power.coerceIn(0f, 1f)
+        val nx = normalizedX.coerceIn(0f, 1f)
+        val ny = normalizedY.coerceIn(0f, 1f)
+        val noteIndex = ((nx * 5f) + ((1f - ny) * 2f)).toInt().coerceIn(0, 6)
+        val noteHz = composer.liveHarmonicNote(noteIndex, octaveLift = octaveLift)
+        // Smooth headroom scaling prevents muddiness when 3..8 players play simultaneously
+        val ensembleHeadroom = 1f / sqrt(activePlayerCount.coerceAtLeast(1).toFloat())
+        val pan = ((stereoPan * 0.72f) + ((nx - 0.5f) * 0.28f)).coerceIn(-0.78f, 0.78f)
+        enqueueVoice(
+            kind = instrumentKind,
+            freqHz = noteHz,
+            durationSec = 0.65f + p * 0.45f,
+            gain = (0.165f + p * 0.055f) * ensembleHeadroom.coerceAtLeast(0.45f),
+            pan = pan
+        )
+    }
+
+    fun playMultiplayerBarSkim(
+        instrumentKind: InstrumentKind,
+        stereoPan: Float,
+        octaveLift: Boolean,
+        normalizedX: Float,
+        activePlayerCount: Int
+    ) {
+        val s = settingsRef.get()
+        if (s.audioMode != AudioMode.MUSIC_AND_EFFECTS || s.sfxVolume <= 0.01f) return
+        if (!allowRateLimited(lastWaterSkimMs, 145L)) return
+        val nx = normalizedX.coerceIn(0f, 1f)
+        val noteHz = composer.liveHarmonicNote((nx * 6f).toInt(), octaveLift = octaveLift)
+        val headroom = (1f / sqrt(activePlayerCount.coerceAtLeast(1).toFloat())).coerceAtLeast(0.45f)
+        enqueueVoice(
+            kind = instrumentKind,
+            freqHz = noteHz,
+            durationSec = 0.62f,
+            gain = 0.068f * headroom,
+            pan = stereoPan.coerceIn(-0.75f, 0.75f)
+        )
     }
 
     fun playChargeReadyCue(normalizedX: Float) {

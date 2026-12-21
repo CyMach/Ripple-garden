@@ -34,9 +34,9 @@ THOUGHTFUL MECHANICS & LIVING SANCTUARY
 • Procedural Acoustic Soundscape: Interactive felt piano, harp, bamboo chimes, and ambient nature audio with full volume mixing in Sound Sanctuary.
 
 DESIGNED FOR COMFORT & PRIVACY
-• 100% offline play — no account, no internet required, no ads, and no third-party tracking.
+• Google Account Sync: Sign in with Google to keep your progress, streaks, settings, and verified purchases synced across devices — with offline caching for quiet travel sessions.
 • Built-in accessibility options: Reduced Motion, High Contrast Symbols, Gentle Haptics toggle, and 30 FPS Battery Saver mode.
-• Optional one-time unlocks (Full Garden Unlock, Seasonal Cosmetic Packs, or Complete Sanctuary Bundle) with no subscriptions.
+• Optional one-time unlocks (Endless Garden, Full Garden Unlock, Seasonal Cosmetic Packs, or Complete Sanctuary Bundle) with no subscriptions.
 ```
 
 ---
@@ -44,10 +44,25 @@ DESIGNED FOR COMFORT & PRIVACY
 ## Categorization & Contact Details
 - **App or Game:** Game
 - **Category:** Puzzle
-- **Tags (choose up to 5):** Puzzle, Casual, Offline, Relaxing, Physics
+- **Tags (choose up to 5):** Puzzle, Casual, Relaxing, Physics
 - **Developer Email:** `business.ripplegarden@gmail.com`
 - **Website (optional):** `https://cymach.github.io/ripple-garden-site/`
 - **Privacy Policy URL:** `https://cymach.github.io/ripple-garden-site/privacy-policy.html`
+
+---
+
+## In-App Product Pricing Guide (USD & India INR — Dec 2026, 1 USD ≈ ₹92.30)
+
+Set these custom local prices in **Play Console → Monetize → In-app products → Edit price → India (INR)**:
+
+| Product ID | Title | USD | Exact USD→INR | Recommended India Price |
+|---|---|---:|---:|---:|
+| `pack_endless_garden` | Endless Garden | $1.99 | ₹184 | **₹99** |
+| `pack_sakura_spring` | Sakura Spring Pack | $1.49 | ₹138 | **₹79** |
+| `pack_autumn_maple` | Autumn Maple Pack | $1.49 | ₹138 | **₹79** |
+| `pack_winter_lanterns` | Winter Lanterns Pack | $1.49 | ₹138 | **₹79** |
+| `ripple_garden_full_unlock` | Full Garden Unlock | $2.99 | ₹276 | **₹149** |
+| `pack_complete_sanctuary` | Complete Sanctuary | $4.99 | ₹461 | **₹249** |
 
 ---
 
@@ -55,7 +70,7 @@ DESIGNED FOR COMFORT & PRIVACY
 ```
 Welcome to Ripple Garden!
 • 60 handcrafted pond puzzles across 5 serene chapters (Morning Pond 1–10 free)
-• Daily Pond challenges, Endless Garden, and Free Pond sandbox
-• Interactive acoustic soundscapes, gentle haptics, and full offline play
-• Pond atmosphere themes plus comfort & accessibility controls
+• Daily Pond challenges, Free Pond sandbox, and premium Endless Garden mode
+• Google Account cloud sync for progress, streaks, settings & purchase history
+• Interactive acoustic soundscapes, gentle haptics & accessibility controls
 ```

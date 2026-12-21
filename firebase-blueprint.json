@@ -1,0 +1,242 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, synced garden puzzle progress, customization preferences, and mirrored verified Google Play entitlements.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Google account email address."
+        },
+        "photoUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional Google account profile photo URL."
+        },
+        "completedLevels": {
+          "type": "object",
+          "description": "Map of pond ID strings ('1'..'60') to best petal count (1..3)."
+        },
+        "currentLevel": {
+          "type": "integer",
+          "description": "Current puzzle pond number (1..60)."
+        },
+        "highestEndlessStage": {
+          "type": "integer",
+          "description": "Highest cleared stage in Endless Garden mode."
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the player completed the opening ripple tutorial."
+        },
+        "freePondTheme": {
+          "type": "string",
+          "enum": ["MORNING", "TWILIGHT", "MOONLIT", "SAKURA_SPRING", "AUTUMN_MAPLE", "WINTER_LANTERNS"],
+          "description": "Selected theme for Free Pond sandbox."
+        },
+        "lastCompletedDailyKey": {
+          "type": "string",
+          "description": "Date key (YYYY-MM-DD) of the last completed Daily Pond, or empty string."
+        },
+        "totalDailyBlooms": {
+          "type": "integer",
+          "description": "Cumulative count of Daily Ponds completed."
+        },
+        "dailyStreak": {
+          "type": "integer",
+          "description": "Current consecutive Daily Pond streak."
+        },
+        "harmonicBloomsCount": {
+          "type": "integer",
+          "description": "Total harmonic chain blooms achieved."
+        },
+        "gameWorld": {
+          "type": "string",
+          "enum": ["CLASSIC_GARDEN", "ROCKET_TOYBOX", "RETRO_CAVERN", "NIGHT_OWL", "SPACE_PINBALL"],
+          "description": "Selected game world theme."
+        },
+        "audioMode": {
+          "type": "string",
+          "enum": ["MUSIC_AND_EFFECTS", "AMBIENT_ONLY", "SILENT"],
+          "description": "Selected soundscape playback mode."
+        },
+        "musicVolume": {
+          "type": "number",
+          "description": "Music volume normalized 0.0 to 1.0."
+        },
+        "sfxVolume": {
+          "type": "number",
+          "description": "Sound effects volume normalized 0.0 to 1.0."
+        },
+        "ambientVolume": {
+          "type": "number",
+          "description": "Ambient nature volume normalized 0.0 to 1.0."
+        },
+        "hapticsEnabled": {
+          "type": "boolean",
+          "description": "Whether gentle haptic feedback is enabled."
+        },
+        "reducedMotion": {
+          "type": "boolean",
+          "description": "Whether reduced motion accessibility mode is enabled."
+        },
+        "highContrast": {
+          "type": "boolean",
+          "description": "Whether high-contrast seed/flower symbols are enabled."
+        },
+        "batterySaver30Fps": {
+          "type": "boolean",
+          "description": "Whether 30 FPS battery saver mode is enabled."
+        },
+        "preferredTheme": {
+          "type": "string",
+          "enum": ["MORNING", "TWILIGHT", "MOONLIT", "SAKURA_SPRING", "AUTUMN_MAPLE", "WINTER_LANTERNS"],
+          "description": "Preferred pond atmosphere theme."
+        },
+        "flowerStyle": {
+          "type": "string",
+          "enum": ["LOTUS", "STARLIGHT_LILY", "WATER_CAMELLIA", "IMPERIAL_PEONY"],
+          "description": "Selected flower blossom style."
+        },
+        "particleStyle": {
+          "type": "string",
+          "enum": ["FIREFLIES", "BLOSSOM_PETALS", "STARLIGHT_MOTES", "LANTERN_SPARKS"],
+          "description": "Selected ambient particle style."
+        },
+        "koiStyle": {
+          "type": "string",
+          "enum": ["CLASSIC_POND", "IMPERIAL_CALICO", "GOLDEN_MONARCH", "CELESTIAL_SILVER"],
+          "description": "Selected koi variety."
+        },
+        "soundscapeStyle": {
+          "type": "string",
+          "enum": ["TRANQUIL_POND", "SPRING_RAIN", "BAMBOO_CHIMES", "FROST_HARP"],
+          "description": "Selected ambient soundscape."
+        },
+        "acousticEnsemble": {
+          "type": "string",
+          "enum": ["FELT_PIANO", "WATER_HARP", "SINGING_BOWLS"],
+          "description": "Selected acoustic instrument ensemble."
+        },
+        "ownedProductIds": {
+          "type": "array",
+          "description": "Allowlisted verified Google Play product IDs mirrored from live Billing reconciliation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable account creation timestamp; client must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last cloud sync timestamp; client must submit FieldValue.serverTimestamp()."
+        },
+        "settingsUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last settings modification timestamp; client must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "completedLevels",
+        "currentLevel",
+        "highestEndlessStage",
+        "onboardingCompleted",
+        "freePondTheme",
+        "lastCompletedDailyKey",
+        "totalDailyBlooms",
+        "dailyStreak",
+        "harmonicBloomsCount",
+        "gameWorld",
+        "audioMode",
+        "musicVolume",
+        "sfxVolume",
+        "ambientVolume",
+        "hapticsEnabled",
+        "reducedMotion",
+        "highContrast",
+        "batterySaver30Fps",
+        "preferredTheme",
+        "flowerStyle",
+        "particleStyle",
+        "koiStyle",
+        "soundscapeStyle",
+        "acousticEnsemble",
+        "ownedProductIds",
+        "createdAt",
+        "updatedAt",
+        "settingsUpdatedAt"
+      ]
+    },
+    "PurchaseRecord": {
+      "title": "PurchaseRecord",
+      "description": "Synced audit ledger entry for a verified Google Play in-app purchase.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this purchase record."
+        },
+        "productId": {
+          "type": "string",
+          "enum": [
+            "pack_complete_sanctuary",
+            "ripple_garden_full_unlock",
+            "pack_endless_garden",
+            "pack_sakura_spring",
+            "pack_autumn_maple",
+            "pack_winter_lanterns"
+          ],
+          "description": "Verified Google Play non-consumable product ID."
+        },
+        "productTitle": {
+          "type": "string",
+          "description": "Human-readable title at purchase time."
+        },
+        "orderId": {
+          "type": "string",
+          "description": "Optional Google Play order ID for customer receipt lookup."
+        },
+        "priceDisplay": {
+          "type": "string",
+          "description": "Optional localized price snapshot (e.g., ₹99 or $1.99)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PURCHASED", "RESTORED", "PENDING", "REVOKED"],
+          "description": "Verification status reported by Google Play Billing."
+        },
+        "purchasedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable timestamp when recorded; client must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "productId", "productTitle", "status", "purchasedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user synced profile, puzzle progress, preferences, and verified entitlements mirror."
+    },
+    "/users/{userId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseRecord" },
+      "description": "Immutable per-user Google Play in-app purchase history audit subcollection."
+    }
+  }
+}

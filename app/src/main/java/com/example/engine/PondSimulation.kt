@@ -420,6 +420,123 @@ class PondSimulation {
         attractKoiCurious(x, y, maxDist = 0.50f, duration = 3.2f)
     }
 
+    /**
+     * Deterministic shared multiplayer pond seeded identically on every connected phone.
+     */
+    fun loadMultiplayerPond(sessionSeed: Long, theme: com.example.model.PondTheme) {
+        val rng = Random(sessionSeed)
+        val seedList = listOf(
+            SeedConfig(1, 0.22f + rng.nextFloat() * 0.08f, 0.42f + rng.nextFloat() * 0.08f, SeedColor.WARM_GOLD, 1),
+            SeedConfig(2, 0.72f + rng.nextFloat() * 0.08f, 0.56f + rng.nextFloat() * 0.08f, SeedColor.SOFT_PINK, 2),
+            SeedConfig(3, 0.28f + rng.nextFloat() * 0.08f, 1.08f + rng.nextFloat() * 0.08f, SeedColor.PALE_CYAN, 3),
+            SeedConfig(4, 0.68f + rng.nextFloat() * 0.08f, 1.18f + rng.nextFloat() * 0.08f, SeedColor.MUTED_LAVENDER, 4)
+        )
+        val flowerList = listOf(
+            FlowerConfig(1, 0.76f, 0.34f, SeedColor.WARM_GOLD),
+            FlowerConfig(2, 0.22f, 0.78f, SeedColor.SOFT_PINK),
+            FlowerConfig(3, 0.74f, 0.98f, SeedColor.PALE_CYAN),
+            FlowerConfig(4, 0.30f, 1.28f, SeedColor.MUTED_LAVENDER)
+        )
+        val multiplayerDef = LevelDefinition(
+            id = 9000 + (sessionSeed.and(0xFFL)).toInt(),
+            title = "Shared Sanctuary",
+            theme = theme,
+            recommendedRipples = 0,
+            seeds = seedList,
+            flowers = flowerList,
+            stones = listOf(
+                StoneConfig(0.50f, 0.76f, 0.064f, rng.nextFloat() * 3.14f)
+            ),
+            currents = listOf(
+                CurrentZoneConfig(0.50f, 0.44f, 0.15f, 0.85f, 0.12f, 0.12f),
+                CurrentZoneConfig(0.50f, 1.06f, 0.15f, -0.85f, -0.10f, 0.12f, swirl = 0.6f)
+            ),
+            lilyPads = listOf(
+                LilyPadConfig(0.16f, 0.30f, 0.060f, 1.0f),
+                LilyPadConfig(0.84f, 0.66f, 0.056f, 3.4f),
+                LilyPadConfig(0.18f, 1.32f, 0.062f, 5.0f)
+            ),
+            glowPlants = listOf(
+                GlowPlantConfig(0.36f, 0.36f),
+                GlowPlantConfig(0.64f, 0.72f),
+                GlowPlantConfig(0.42f, 1.12f)
+            ),
+            bells = listOf(
+                ResonanceBellConfig(0.34f, 0.62f, pitchIndex = 1),
+                ResonanceBellConfig(0.68f, 0.84f, pitchIndex = 4)
+            )
+        )
+        loadLevel(multiplayerDef, GameMode.MULTIPLAYER)
+        elapsedTime = 0f
+    }
+
+    fun spawnMultiplayerRipple(
+        x: Float,
+        y: Float,
+        power: Float,
+        ownerBarIndex: Int,
+        ownerColorArgb: Long,
+        ownerPeerId: String
+    ) {
+        val p = power.coerceIn(0f, 1f)
+        val t = tuning
+        val slot = findAvailableRippleSlot()
+        slot.spawn(
+            x = x.coerceIn(0.02f, POND_WIDTH - 0.02f),
+            y = y.coerceIn(0.02f, POND_HEIGHT - 0.02f),
+            strength = t.rippleBaseStrength + p * t.rippleChargeStrength,
+            maxRadius = t.rippleBaseMaxRadius + p * t.rippleChargeMaxRadius,
+            lifetime = t.rippleBaseLifetime + p * t.rippleChargeLifetime,
+            affectsSeeds = true,
+            echoDepth = 0,
+            ownerBarIndex = ownerBarIndex,
+            ownerColorArgb = ownerColorArgb,
+            ownerPeerId = ownerPeerId
+        )
+        rippleCount++
+        pendingEvents.add(SimulationEvent.RippleCreated(x, y, p))
+        interactCreaturesAt(x, y, p)
+    }
+
+    fun spawnMultiplayerSkim(
+        x: Float,
+        y: Float,
+        ownerBarIndex: Int,
+        ownerColorArgb: Long,
+        ownerPeerId: String
+    ) {
+        val slot = findAvailableRippleSlot()
+        slot.spawn(
+            x = x.coerceIn(0.02f, POND_WIDTH - 0.02f),
+            y = y.coerceIn(0.02f, POND_HEIGHT - 0.02f),
+            strength = 0.26f,
+            maxRadius = 0.34f,
+            lifetime = 0.95f,
+            affectsSeeds = true,
+            ownerBarIndex = ownerBarIndex,
+            ownerColorArgb = ownerColorArgb,
+            ownerPeerId = ownerPeerId
+        )
+        attractKoiCurious(x, y, maxDist = 0.50f, duration = 3.2f)
+    }
+
+    /**
+     * Compact deterministic simulation hash exchanged with peers to detect drift or packet loss.
+     */
+    fun computeDeterministicStateHash(): Long {
+        var h = 1125899906842597L
+        for (s in seeds) {
+            h = 31L * h + (s.x * 1000f).toInt()
+            h = 31L * h + (s.y * 1000f).toInt()
+            h = 31L * h + s.captureState.ordinal
+        }
+        for (f in flowers) {
+            h = 31L * h + (if (f.isBloomed) 1 else 0)
+        }
+        h = 31L * h + rippleCount
+        return h
+    }
+
     private fun interactCreaturesAt(x: Float, y: Float, power: Float) {
         // 1. Direct Dragonfly greeting -> joyful iridescent flutter hop!
         if (dragonfly.presenceAlpha > 0.35f && dragonfly.interactCooldown <= 0f) {
@@ -929,6 +1046,10 @@ class PondSimulation {
                             seed.vx += nx * impulse
                             seed.vy += ny * impulse
                             seed.pulseGlow = (seed.pulseGlow + falloff * 0.90f).coerceAtMost(1f)
+                            if (ripple.ownerPeerId.isNotEmpty() && ripple.ownerPeerId != seed.lastNudgerPeerId) {
+                                seed.previousNudgerPeerId = seed.lastNudgerPeerId
+                                seed.lastNudgerPeerId = ripple.ownerPeerId
+                            }
                             clampSeedSpeed(seed)
                             pendingEvents.add(SimulationEvent.SeedNudged(falloff))
                         }
@@ -1005,7 +1126,17 @@ class PondSimulation {
                         )
                         // Prevent echo from immediately re-hitting the same bell
                         echoSlot.affectedBellMask = echoSlot.affectedBellMask or bit
-                        pendingEvents.add(SimulationEvent.BellChimed(bell.x, bell.y, bell.pitchIndex))
+                        if (ripple.ownerPeerId.isNotEmpty()) {
+                            bell.lastRingerPeerId = ripple.ownerPeerId
+                        }
+                        pendingEvents.add(
+                            SimulationEvent.BellChimed(
+                                bell.x,
+                                bell.y,
+                                bell.pitchIndex,
+                                ringerPeerId = ripple.ownerPeerId
+                            )
+                        )
                     }
                 }
             }
@@ -1590,7 +1721,15 @@ class PondSimulation {
 
                 spawnBloomBurst(flower.x, flower.y, flower.color)
                 spawnBloomWave(flower.x, flower.y, flower.color)
-                pendingEvents.add(SimulationEvent.FlowerBloomed(i, flower.color, harmonicChainCount))
+                pendingEvents.add(
+                    SimulationEvent.FlowerBloomed(
+                        flowerIndex = i,
+                        color = flower.color,
+                        harmonicChain = harmonicChainCount,
+                        ownerPeerId = seed.lastNudgerPeerId,
+                        assistPeerId = seed.previousNudgerPeerId
+                    )
+                )
                 return
             }
         }
@@ -1715,7 +1854,7 @@ class PondSimulation {
     }
 
     private fun checkLevelCompletion(dt: Float) {
-        if (mode == GameMode.FREE_POND || seeds.isEmpty()) return
+        if (mode == GameMode.FREE_POND || mode == GameMode.MULTIPLAYER || seeds.isEmpty()) return
 
         if (!isLevelComplete) {
             val allDone = seeds.all { it.captureState == CaptureState.COLLECTED }

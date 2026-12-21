@@ -39,7 +39,9 @@ class SeedEntity(
     var attractFlowerX: Float = 0f,
     var attractFlowerY: Float = 0f,
     var attractStrength: Float = 0f,
-    var captureSpiralSign: Float = 1f
+    var captureSpiralSign: Float = 1f,
+    var lastNudgerPeerId: String = "",
+    var previousNudgerPeerId: String = ""
 ) {
     // Fixed-size trail ring buffer for zero per-frame allocations
     val trailCapacity = 16
@@ -145,7 +147,8 @@ class ResonanceBellEntity(
     val radius: Float = 0.044f,
     val pitchIndex: Int = 0,
     var ringIntensity: Float = 0f,
-    var cooldown: Float = 0f
+    var cooldown: Float = 0f,
+    var lastRingerPeerId: String = ""
 )
 
 /**
@@ -194,6 +197,9 @@ class RippleEntity {
     var affectsSeeds: Boolean = true
     var echoDepth: Int = 0
     var tintColor: SeedColor? = null
+    var ownerBarIndex: Int = -1
+    var ownerColorArgb: Long? = null
+    var ownerPeerId: String = ""
 
     val alpha: Float
         get() {
@@ -212,7 +218,10 @@ class RippleEntity {
         lifetime: Float = 1.35f,
         affectsSeeds: Boolean = true,
         echoDepth: Int = 0,
-        tintColor: SeedColor? = null
+        tintColor: SeedColor? = null,
+        ownerBarIndex: Int = -1,
+        ownerColorArgb: Long? = null,
+        ownerPeerId: String = ""
     ) {
         active = true
         originX = x
@@ -226,6 +235,9 @@ class RippleEntity {
         this.affectsSeeds = affectsSeeds
         this.echoDepth = echoDepth
         this.tintColor = tintColor
+        this.ownerBarIndex = ownerBarIndex
+        this.ownerColorArgb = ownerColorArgb
+        this.ownerPeerId = ownerPeerId
         affectedSeedMask = 0L
         affectedGlowMask = 0L
         affectedLeafMask = 0L

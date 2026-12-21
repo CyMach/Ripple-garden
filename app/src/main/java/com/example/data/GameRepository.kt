@@ -323,6 +323,51 @@ class GameRepository(private val context: Context) {
     }
 
     /**
+     * Persists a conflict-free merged progress snapshot from Cloud Firestore into local DataStore.
+     */
+    suspend fun applyMergedProgress(merged: GameProgress) {
+        val safeDateKey = if (SecurityIntegrityHelper.isValidDateKey(merged.lastCompletedDailyKey)) {
+            merged.lastCompletedDailyKey
+        } else {
+            ""
+        }
+        context.rippleGardenDataStore.edit { prefs ->
+            prefs[Keys.COMPLETED_LEVELS] = encodeCompletedLevels(merged.completedLevels)
+            prefs[Keys.CURRENT_LEVEL] = merged.currentLevel.coerceIn(1, MAX_LEVEL_ID)
+            prefs[Keys.HIGHEST_ENDLESS] = merged.highestEndlessStage.coerceAtLeast(0)
+            prefs[Keys.ONBOARDING_DONE] = merged.onboardingCompleted
+            prefs[Keys.FREE_POND_THEME] = merged.freePondTheme.name
+            prefs[Keys.LAST_DAILY_KEY] = safeDateKey
+            prefs[Keys.TOTAL_DAILY_BLOOMS] = merged.totalDailyBlooms.coerceAtLeast(0)
+            prefs[Keys.DAILY_STREAK] = merged.dailyStreak.coerceAtLeast(0)
+            prefs[Keys.HARMONIC_BLOOMS] = merged.harmonicBloomsCount.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * Applies a synced settings snapshot from Cloud Firestore into local DataStore.
+     */
+    suspend fun applySyncedSettings(updated: UserSettings) {
+        context.rippleGardenDataStore.edit { prefs ->
+            prefs[Keys.GAME_WORLD] = updated.gameWorld.name
+            prefs[Keys.AUDIO_MODE] = updated.audioMode.name
+            prefs[Keys.MUSIC_VOL] = updated.musicVolume.coerceIn(0f, 1f)
+            prefs[Keys.SFX_VOL] = updated.sfxVolume.coerceIn(0f, 1f)
+            prefs[Keys.AMBIENT_VOL] = updated.ambientVolume.coerceIn(0f, 1f)
+            prefs[Keys.HAPTICS] = updated.hapticsEnabled
+            prefs[Keys.REDUCED_MOTION] = updated.reducedMotion
+            prefs[Keys.HIGH_CONTRAST] = updated.highContrast
+            prefs[Keys.BATTERY_SAVER] = updated.batterySaver30Fps
+            prefs[Keys.PREFERRED_THEME] = updated.preferredTheme.name
+            prefs[Keys.FLOWER_STYLE] = updated.flowerStyle.name
+            prefs[Keys.PARTICLE_STYLE] = updated.particleStyle.name
+            prefs[Keys.KOI_STYLE] = updated.koiStyle.name
+            prefs[Keys.SOUNDSCAPE_STYLE] = updated.soundscapeStyle.name
+            prefs[Keys.ACOUSTIC_ENSEMBLE] = updated.acousticEnsemble.name
+        }
+    }
+
+    /**
      * Resets puzzle progress only — purchased Google Play entitlements and settings are always preserved.
      */
     suspend fun resetProgressOnly() {

@@ -193,7 +193,7 @@ fun SanctuaryStoreScreen(
                         isLoadingPrice = billing.isLoadingPrices,
                         owned = entitlements.owns(StoreProduct.COMPLETE_SANCTUARY),
                         pending = StoreProduct.COMPLETE_SANCTUARY.productId in billing.pendingProductIds,
-                        badge = "BEST VALUE  •  SAVE 35%",
+                        badge = "BEST VALUE  •  SAVE 33%",
                         accentColor = WarmGoldAccent,
                         previewTheme = null,
                         onPurchase = { onPurchase(StoreProduct.COMPLETE_SANCTUARY) }
@@ -220,6 +220,19 @@ fun SanctuaryStoreScreen(
                         accentColor = PaleCyanGlow,
                         previewTheme = PondTheme.MOONLIT,
                         onPurchase = { onPurchase(StoreProduct.FULL_GARDEN_UNLOCK) }
+                    )
+                }
+                item {
+                    StoreProductCard(
+                        product = StoreProduct.ENDLESS_GARDEN,
+                        localizedPrice = billing.localizedPriceFor(StoreProduct.ENDLESS_GARDEN),
+                        isLoadingPrice = billing.isLoadingPrices,
+                        owned = entitlements.owns(StoreProduct.ENDLESS_GARDEN),
+                        pending = StoreProduct.ENDLESS_GARDEN.productId in billing.pendingProductIds,
+                        badge = "STANDALONE MODE",
+                        accentColor = PaleCyanGlow,
+                        previewTheme = PondTheme.TWILIGHT,
+                        onPurchase = { onPurchase(StoreProduct.ENDLESS_GARDEN) }
                     )
                 }
 
@@ -298,8 +311,18 @@ fun SanctuaryStoreScreen(
                             Text("Restore Purchases", color = SoftMistText)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
+                        if (uiState.account.email.isNotBlank()) {
+                            Text(
+                                text = "Synced to ${uiState.account.email}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PaleCyanGlow.copy(alpha = 0.88f),
+                                modifier = Modifier
+                                    .padding(bottom = 4.dp)
+                                    .testTag("store_synced_account_email")
+                            )
+                        }
                         Text(
-                            text = "Morning Pond (Ponds 1–10) & Free Pond are always free. Purchases unlock forever and work completely offline.",
+                            text = "Morning Pond (Ponds 1–10) & Free Pond are always free. Verified purchases sync to your Google account and work offline.",
                             style = MaterialTheme.typography.labelMedium,
                             color = MutedMistText,
                             modifier = Modifier.padding(horizontal = 12.dp)

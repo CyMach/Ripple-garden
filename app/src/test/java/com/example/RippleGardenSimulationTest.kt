@@ -158,6 +158,7 @@ class RippleGardenSimulationTest {
     fun entitlementsGateChaptersAndSeasonalPacksCorrectly() {
         val freeUser = Entitlements()
         assertFalse(freeUser.hasFullGarden)
+        assertFalse(freeUser.hasEndlessGarden)
         assertTrue(freeUser.isLevelUnlockedByPurchase(1))
         assertTrue(freeUser.isLevelUnlockedByPurchase(10))
         assertFalse(freeUser.isLevelUnlockedByPurchase(11))
@@ -172,10 +173,19 @@ class RippleGardenSimulationTest {
         assertTrue(freeUser.isSoundscapeOwned(SoundscapeStyle.TRANQUIL_POND))
         assertFalse(freeUser.isSoundscapeOwned(SoundscapeStyle.SPRING_RAIN))
 
+        val endlessOnly = Entitlements(
+            ownedProductIds = setOf(StoreProduct.ENDLESS_GARDEN.productId)
+        )
+        assertTrue(endlessOnly.hasEndlessGarden)
+        assertTrue(endlessOnly.owns(StoreProduct.ENDLESS_GARDEN))
+        assertFalse(endlessOnly.hasFullGarden)
+        assertFalse(endlessOnly.isLevelUnlockedByPurchase(11))
+
         val fullUnlock = Entitlements(
             ownedProductIds = setOf(StoreProduct.FULL_GARDEN_UNLOCK.productId)
         )
         assertTrue(fullUnlock.hasFullGarden)
+        assertTrue(fullUnlock.hasEndlessGarden)
         assertTrue(fullUnlock.isLevelUnlockedByPurchase(11))
         assertTrue(fullUnlock.isLevelUnlockedByPurchase(60))
         assertFalse(fullUnlock.hasSakuraPack)
@@ -185,6 +195,7 @@ class RippleGardenSimulationTest {
             ownedProductIds = setOf(StoreProduct.SAKURA_SPRING_PACK.productId)
         )
         assertFalse(sakuraOnly.hasFullGarden)
+        assertFalse(sakuraOnly.hasEndlessGarden)
         assertTrue(sakuraOnly.hasSakuraPack)
         assertTrue(sakuraOnly.isThemeOwned(PondTheme.SAKURA_SPRING))
         assertTrue(sakuraOnly.isKoiStyleOwned(KoiStyle.IMPERIAL_CALICO))
@@ -196,6 +207,7 @@ class RippleGardenSimulationTest {
         )
         assertTrue(bundleOwner.hasCompleteBundle)
         assertTrue(bundleOwner.hasFullGarden)
+        assertTrue(bundleOwner.hasEndlessGarden)
         assertTrue(bundleOwner.isLevelUnlockedByPurchase(60))
         assertTrue(bundleOwner.isThemeOwned(PondTheme.SAKURA_SPRING))
         assertTrue(bundleOwner.isThemeOwned(PondTheme.AUTUMN_MAPLE))

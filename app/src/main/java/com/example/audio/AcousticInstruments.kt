@@ -14,7 +14,7 @@ import kotlin.math.exp
  * - WATER_BRUSH: Filtered silk water-surface swish for skimming & gentle rain
  * - SOFT_UI_TAP: Barely-there warm wooden tap
  */
-internal enum class InstrumentKind {
+enum class InstrumentKind {
     // Original Classic Garden instruments (preserved identically)
     FELT_PIANO,
     KOTO_HARP,

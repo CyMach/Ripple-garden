@@ -3,13 +3,17 @@ package com.example.viewmodel
 import android.app.Activity
 import android.app.Application
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.BuildConfig
 import com.example.audio.HapticFeedbackHelper
 import com.example.audio.MusicContext
 import com.example.audio.PondAudioEngine
 import com.example.billing.PlayBillingManager
+import com.example.data.CloudSyncRepository
 import com.example.data.DailyPondGenerator
 import com.example.data.EndlessGenerator
 import com.example.data.GameRepository
@@ -18,6 +22,7 @@ import com.example.engine.PondSimulation
 import com.example.model.AcousticEnsemble
 import com.example.model.AudioMode
 import com.example.model.BillingUiState
+import com.example.model.CloudAccountUiState
 import com.example.model.Entitlements
 import com.example.model.FlowerStyle
 import com.example.model.FreePondTool
@@ -30,21 +35,37 @@ import com.example.model.PondTheme
 import com.example.model.SimulationEvent
 import com.example.model.SoundscapeStyle
 import com.example.model.StoreProduct
+import com.example.model.SyncStatus
 import com.example.model.UserSettings
+import com.example.model.VerifiedPurchaseEvent
+import com.example.multiplayer.ActiveMultiplayerSession
+import com.example.multiplayer.MultiplayerBarPalette
+import com.example.multiplayer.MultiplayerCoordinator
+import com.example.multiplayer.MultiplayerUiState
+import com.example.multiplayer.NearbyPeer
+import com.example.multiplayer.PendingGameInvite
+import com.example.multiplayer.ScheduledMultiplayerInput
 import com.example.ui.theme.worldStyleFor
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentLinkedQueue
 
 enum class AppScreen {
     HOME,
     WORLDS,
     LEVEL_SELECT,
     GAME,
+    MULTIPLAYER_HUB,
+    PLAYER_PROFILE,
     SETTINGS,
     STORE
 }
@@ -94,13 +115,22 @@ data class RippleGardenUiState(
     val settings: UserSettings = UserSettings(),
     val entitlements: Entitlements = Entitlements(),
     val billing: BillingUiState = BillingUiState(),
+    val account: CloudAccountUiState = CloudAccountUiState(),
     val debugPreviewProductIds: Set<String> = emptySet(),
-    val isIntegrityTrusted: Boolean = true
+    val isIntegrityTrusted: Boolean = true,
+    val multiplayer: MultiplayerUiState = MultiplayerUiState()
 )
 
-class RippleGardenViewModel(application: Application) : AndroidViewModel(application) {
+class RippleGardenViewModel(
+    application: Application,
+    private val userId: String,
+    private val userDisplayName: String,
+    private val userEmail: String,
+    private val userPhotoUrl: String?
+) : ViewModel() {
 
     private val repository = GameRepository(application.applicationContext)
+    private val cloudSync = CloudSyncRepository(application.applicationContext)
     val simulation = PondSimulation()
     private val audioEngine = PondAudioEngine(application.applicationContext)
     val currentAudioPulse: Float
@@ -114,11 +144,23 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         },
         onPurchasesReconciled = { authoritativeIds ->
             repository.reconcileVerifiedPurchases(authoritativeIds)
+        },
+        onPurchaseEvents = { events ->
+            recordVerifiedPurchaseAuditEvents(events)
         }
     )
 
     private val _uiState = MutableStateFlow(
-        RippleGardenUiState(isIntegrityTrusted = repository.isAppIntegrityTrusted)
+        RippleGardenUiState(
+            isIntegrityTrusted = repository.isAppIntegrityTrusted,
+            account = CloudAccountUiState(
+                userId = userId,
+                displayName = userDisplayName,
+                email = userEmail,
+                photoUrl = userPhotoUrl,
+                syncStatus = SyncStatus.SYNCING
+            )
+        )
     )
     val uiState: StateFlow<RippleGardenUiState> = _uiState.asStateFlow()
 
@@ -132,6 +174,26 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
     private var musicSyncTimer = 0f
     private var appInBackground = false
     private var harmonicBannerJob: Job? = null
+    private var profileListenerJob: Job? = null
+    private var historyListenerJob: Job? = null
+    private var isCloudReady = false
+    private var isApplyingRemoteUpdate = false
+    private var lastSyncedProgress: GameProgress? = null
+    private var lastSyncedSettings: UserSettings? = null
+    private var lastSyncedProductIds: Set<String>? = null
+    private var multiplayerSimTick: Long = 0L
+    private val pendingRemoteInputs = ConcurrentLinkedQueue<ScheduledMultiplayerInput>()
+
+    private val multiplayerCoordinator = MultiplayerCoordinator(
+        context = application.applicationContext,
+        scope = viewModelScope,
+        localPeerId = userId.ifBlank { "local_self" },
+        localDisplayName = userDisplayName.ifBlank { "You" },
+        onStartSharedPond = ::enterSynchronizedMultiplayerPond,
+        onRemoteInputReceived = { input -> pendingRemoteInputs.add(input) },
+        onRequestLocalStateHash = { multiplayerSimTick to simulation.computeDeterministicStateHash() },
+        onLocalSessionEnded = { navigateHome() }
+    )
 
     init {
         simulation.loadHomeBackdropPond()
@@ -139,8 +201,15 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         syncMusicContext()
 
         viewModelScope.launch {
+            multiplayerCoordinator.state.collect { mpState ->
+                _uiState.update { it.copy(multiplayer = mpState) }
+            }
+        }
+
+        viewModelScope.launch {
             repository.migrateLegacyEntitlementsIfNeeded()
             billingManager.startConnection()
+            bootstrapCloudSync()
         }
 
         viewModelScope.launch {
@@ -153,6 +222,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                         entitlements = state.entitlements
                     )
                     state.copy(progress = progress, activeTheme = theme)
+                }
+                if (isCloudReady && !isApplyingRemoteUpdate && progress != lastSyncedProgress) {
+                    lastSyncedProgress = progress
+                    viewModelScope.launch {
+                        pushProgressToCloud(progress)
+                    }
                 }
             }
         }
@@ -170,6 +245,12 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     state.copy(settings = settings, activeTheme = theme)
                 }
                 syncMusicContext()
+                if (isCloudReady && !isApplyingRemoteUpdate && settings != lastSyncedSettings) {
+                    lastSyncedSettings = settings
+                    viewModelScope.launch {
+                        pushSettingsToCloud(settings)
+                    }
+                }
             }
         }
 
@@ -185,6 +266,13 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                     state.copy(entitlements = entitlements, activeTheme = theme)
                 }
                 syncMusicContext()
+                val verifiedOnly = entitlements.ownedProductIds - _uiState.value.debugPreviewProductIds
+                if (isCloudReady && verifiedOnly != lastSyncedProductIds) {
+                    lastSyncedProductIds = verifiedOnly
+                    viewModelScope.launch {
+                        cloudSync.syncEntitlementsMirror(verifiedOnly)
+                    }
+                }
             }
         }
 
@@ -201,6 +289,192 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 }
             }
         }
+    }
+
+    private suspend fun bootstrapCloudSync() {
+        if (userId.isBlank()) return
+        _uiState.update {
+            it.copy(account = it.account.copy(syncStatus = SyncStatus.SYNCING, syncError = null))
+        }
+        val localProgress = repository.progressFlow.first()
+        val localSettings = repository.settingsFlow.first()
+        val localEntitlements = repository.entitlementsFlow.first()
+        val verifiedOnly = localEntitlements.ownedProductIds - _uiState.value.debugPreviewProductIds
+
+        val fetchResult = cloudSync.fetchProfileOnce(userId)
+        fetchResult.fold(
+            onSuccess = { remote ->
+                val mergedProgress = if (remote != null) {
+                    CloudSyncRepository.mergeProgress(localProgress, remote)
+                } else {
+                    localProgress
+                }
+                val mergedSettings = if (remote != null && localProgress.completedLevels.isEmpty() && localProgress.currentLevel == 1) {
+                    CloudSyncRepository.profileToSettings(remote, localSettings)
+                } else {
+                    localSettings
+                }
+                isApplyingRemoteUpdate = true
+                try {
+                    if (remote != null) {
+                        repository.applyMergedProgress(mergedProgress)
+                        if (mergedSettings != localSettings) {
+                            repository.applySyncedSettings(mergedSettings)
+                        }
+                    }
+                } finally {
+                    isApplyingRemoteUpdate = false
+                }
+                lastSyncedProgress = mergedProgress
+                lastSyncedSettings = mergedSettings
+                lastSyncedProductIds = verifiedOnly
+
+                val upsertResult = cloudSync.upsertMergedProfile(
+                    displayName = userDisplayName,
+                    email = userEmail,
+                    photoUrl = userPhotoUrl,
+                    progress = mergedProgress,
+                    settings = mergedSettings,
+                    verifiedProductIds = verifiedOnly,
+                    existsRemotely = remote != null
+                )
+                isCloudReady = true
+                _uiState.update { state ->
+                    state.copy(
+                        account = state.account.copy(
+                            syncStatus = if (upsertResult.isSuccess) SyncStatus.SYNCED else SyncStatus.OFFLINE,
+                            lastSyncedAtMillis = if (upsertResult.isSuccess) System.currentTimeMillis() else state.account.lastSyncedAtMillis,
+                            syncError = upsertResult.exceptionOrNull()?.let { "Changes saved locally — will retry when online." }
+                        )
+                    )
+                }
+                startCloudListeners()
+            },
+            onFailure = {
+                isCloudReady = true
+                lastSyncedProgress = localProgress
+                lastSyncedSettings = localSettings
+                lastSyncedProductIds = verifiedOnly
+                _uiState.update { state ->
+                    state.copy(
+                        account = state.account.copy(
+                            syncStatus = SyncStatus.OFFLINE,
+                            syncError = "Offline — progress is cached safely on this device."
+                        )
+                    )
+                }
+                startCloudListeners()
+            }
+        )
+    }
+
+    private fun startCloudListeners() {
+        profileListenerJob?.cancel()
+        profileListenerJob = viewModelScope.launch {
+            cloudSync.observeUserProfile(userId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    _uiState.update {
+                        it.copy(
+                            account = it.account.copy(
+                                syncStatus = SyncStatus.OFFLINE,
+                                syncError = "Cloud sync paused — retrying automatically."
+                            )
+                        )
+                    }
+                }
+                .collect { remote ->
+                    if (remote == null) return@collect
+                    val currentLocal = _uiState.value.progress
+                    val merged = CloudSyncRepository.mergeProgress(currentLocal, remote)
+                    if (merged != currentLocal) {
+                        isApplyingRemoteUpdate = true
+                        try {
+                            lastSyncedProgress = merged
+                            repository.applyMergedProgress(merged)
+                        } finally {
+                            isApplyingRemoteUpdate = false
+                        }
+                    }
+                    _uiState.update {
+                        it.copy(
+                            account = it.account.copy(
+                                syncStatus = SyncStatus.SYNCED,
+                                lastSyncedAtMillis = System.currentTimeMillis(),
+                                syncError = null
+                            )
+                        )
+                    }
+                }
+        }
+
+        historyListenerJob?.cancel()
+        historyListenerJob = viewModelScope.launch {
+            cloudSync.observePurchaseHistory(userId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                }
+                .collect { history ->
+                    _uiState.update {
+                        it.copy(account = it.account.copy(purchaseHistory = history))
+                    }
+                }
+        }
+    }
+
+    private suspend fun pushProgressToCloud(progress: GameProgress) {
+        _uiState.update { it.copy(account = it.account.copy(syncStatus = SyncStatus.SYNCING)) }
+        val result = cloudSync.syncProgress(progress)
+        _uiState.update { state ->
+            state.copy(
+                account = state.account.copy(
+                    syncStatus = if (result.isSuccess) SyncStatus.SYNCED else SyncStatus.OFFLINE,
+                    lastSyncedAtMillis = if (result.isSuccess) System.currentTimeMillis() else state.account.lastSyncedAtMillis,
+                    syncError = if (result.isSuccess) null else "Offline — will sync when connected."
+                )
+            )
+        }
+    }
+
+    private suspend fun pushSettingsToCloud(settings: UserSettings) {
+        val result = cloudSync.syncSettings(settings)
+        _uiState.update { state ->
+            state.copy(
+                account = state.account.copy(
+                    syncStatus = if (result.isSuccess) SyncStatus.SYNCED else SyncStatus.OFFLINE,
+                    lastSyncedAtMillis = if (result.isSuccess) System.currentTimeMillis() else state.account.lastSyncedAtMillis,
+                    syncError = if (result.isSuccess) null else "Offline — will sync when connected."
+                )
+            )
+        }
+    }
+
+    private suspend fun recordVerifiedPurchaseAuditEvents(events: List<VerifiedPurchaseEvent>) {
+        if (userId.isBlank() || events.isEmpty()) return
+        for (event in events) {
+            cloudSync.recordPurchaseEvent(event)
+        }
+    }
+
+    fun syncNow() {
+        audioEngine.playUiTap()
+        viewModelScope.launch {
+            billingManager.refreshPurchases()
+            bootstrapCloudSync()
+        }
+    }
+
+    fun detachCloudListenersForSignOut() {
+        profileListenerJob?.cancel()
+        historyListenerJob?.cancel()
+        profileListenerJob = null
+        historyListenerJob = null
     }
 
     fun onLifecyclePaused() {
@@ -220,9 +494,21 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             state.screen == AppScreen.SETTINGS ||
             state.screen == AppScreen.LEVEL_SELECT ||
             state.screen == AppScreen.STORE ||
-            state.screen == AppScreen.WORLDS
+            state.screen == AppScreen.WORLDS ||
+            state.screen == AppScreen.MULTIPLAYER_HUB ||
+            state.screen == AppScreen.PLAYER_PROFILE
         ) {
             return
+        }
+
+        if (state.mode == GameMode.MULTIPLAYER) {
+            val mpSession = state.multiplayer.activeSession
+            if (mpSession?.isSyncPaused == true) {
+                return
+            }
+            multiplayerSimTick++
+            drainRemoteMultiplayerInputs(state)
+            multiplayerCoordinator.updateActiveBeatBar(audioEngine.currentGlobalBarIndex)
         }
 
         val events = simulation.step(dtSeconds, reducedMotion = state.settings.reducedMotion)
@@ -245,6 +531,57 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         if (musicSyncTimer >= 0.16f) {
             musicSyncTimer = 0f
             syncMusicContext()
+        }
+    }
+
+    private fun drainRemoteMultiplayerInputs(state: RippleGardenUiState) {
+        val barSlots = state.multiplayer.barSlots
+        val playerCount = state.multiplayer.activeSession?.activePlayerCount ?: 1
+        while (true) {
+            val input = pendingRemoteInputs.poll() ?: break
+            val barColorArgb = MultiplayerBarPalette.colorForBar(input.barIndex).value.toLong()
+            val slot = barSlots.getOrNull(input.barIndex.mod(barSlots.size.coerceAtLeast(1)))
+            when (input.action) {
+                "SKIM" -> {
+                    simulation.spawnMultiplayerSkim(
+                        x = input.x,
+                        y = input.y,
+                        ownerBarIndex = input.barIndex,
+                        ownerColorArgb = barColorArgb,
+                        ownerPeerId = input.senderPeerId
+                    )
+                    if (slot != null) {
+                        audioEngine.playMultiplayerBarSkim(
+                            instrumentKind = slot.instrumentKind,
+                            stereoPan = slot.stereoPan,
+                            octaveLift = slot.octaveLift,
+                            normalizedX = input.x,
+                            activePlayerCount = playerCount
+                        )
+                    }
+                }
+                else -> {
+                    simulation.spawnMultiplayerRipple(
+                        x = input.x,
+                        y = input.y,
+                        power = input.power,
+                        ownerBarIndex = input.barIndex,
+                        ownerColorArgb = barColorArgb,
+                        ownerPeerId = input.senderPeerId
+                    )
+                    if (slot != null) {
+                        audioEngine.playMultiplayerBarTap(
+                            instrumentKind = slot.instrumentKind,
+                            stereoPan = slot.stereoPan,
+                            octaveLift = slot.octaveLift,
+                            normalizedX = input.x,
+                            normalizedY = input.y,
+                            power = input.power,
+                            activePlayerCount = playerCount
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -271,6 +608,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
                 it.copy(currentChordName = liveChord, currentKeyLabel = liveKey)
             }
         }
+        multiplayerCoordinator.updateWorldAndTheme(state.settings.gameWorld, state.activeTheme)
     }
 
     private fun handleSimulationEvents(events: List<SimulationEvent>) {
@@ -278,9 +616,14 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
         val hapticsOn = state.settings.hapticsEnabled
 
         for (event in events) {
+            if (state.mode == GameMode.MULTIPLAYER) {
+                multiplayerCoordinator.recordSimulationEvent(event)
+            }
             when (event) {
                 is SimulationEvent.RippleCreated -> {
-                    audioEngine.playWaterTap(event.x, event.y, event.power)
+                    if (state.mode != GameMode.MULTIPLAYER) {
+                        audioEngine.playWaterTap(event.x, event.y, event.power)
+                    }
                     if (event.power > 0.45f) {
                         haptics.gentleBloom(hapticsOn)
                     } else {
@@ -434,6 +777,10 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun navigateHome() {
         audioEngine.playUiTap()
+        if (_uiState.value.mode == GameMode.MULTIPLAYER && _uiState.value.multiplayer.activeSession != null) {
+            multiplayerCoordinator.leaveSession()
+            return
+        }
         simulation.softRainEnabled = false
         simulation.loadHomeBackdropPond()
         _uiState.update {
@@ -444,10 +791,123 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             }
             it.copy(
                 screen = AppScreen.HOME,
+                mode = GameMode.PUZZLE,
                 activeTheme = homeTheme,
                 isPaused = false,
                 softRainEnabled = false,
                 harmonicBannerText = null,
+                completion = null,
+                showHintBanner = false,
+                onboardingStep = 0
+            )
+        }
+        syncMusicContext()
+    }
+
+    // ==================== MULTIPLAYER ACTIONS ====================
+
+    fun openMultiplayerHub() {
+        audioEngine.playUiTap()
+        multiplayerCoordinator.refreshPermissions()
+        multiplayerCoordinator.updateWorldAndTheme(_uiState.value.settings.gameWorld, _uiState.value.activeTheme)
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.MULTIPLAYER_HUB,
+                isPaused = false,
+                completion = null
+            )
+        }
+    }
+
+    fun refreshMultiplayerPermissions() {
+        multiplayerCoordinator.refreshPermissions()
+    }
+
+    fun startMultiplayerScan() {
+        multiplayerCoordinator.startScanning()
+    }
+
+    fun stopMultiplayerScan() {
+        multiplayerCoordinator.stopScanning()
+    }
+
+    fun addManualMultiplayerPlayer(name: String) {
+        multiplayerCoordinator.addManualPlayer(name)
+    }
+
+    fun addNearbyMultiplayerPlayer(peer: NearbyPeer) {
+        multiplayerCoordinator.addNearbyPlayerToRoster(peer)
+    }
+
+    fun deleteMultiplayerPlayer(peerId: String) {
+        multiplayerCoordinator.deletePlayer(peerId)
+    }
+
+    fun openMultiplayerProfile(peerId: String) {
+        audioEngine.playUiTap()
+        multiplayerCoordinator.openProfile(peerId)
+        _uiState.update { it.copy(screen = AppScreen.PLAYER_PROFILE) }
+    }
+
+    fun closeMultiplayerProfile() {
+        audioEngine.playUiTap()
+        multiplayerCoordinator.closeProfile()
+        _uiState.update { it.copy(screen = AppScreen.MULTIPLAYER_HUB) }
+    }
+
+    fun inviteMultiplayerPlayer(peerId: String, displayName: String) {
+        multiplayerCoordinator.sendGameInvite(peerId, displayName)
+    }
+
+    fun blockMultiplayerPlayer(peerId: String, displayName: String) {
+        multiplayerCoordinator.blockPlayer(peerId, displayName)
+    }
+
+    fun unblockMultiplayerPlayer(peerId: String) {
+        multiplayerCoordinator.unblockPlayer(peerId)
+    }
+
+    fun acceptMultiplayerInvite(invite: PendingGameInvite) {
+        multiplayerCoordinator.acceptInvite(invite)
+    }
+
+    fun declineMultiplayerInvite(invite: PendingGameInvite) {
+        multiplayerCoordinator.declineInvite(invite)
+    }
+
+    fun startHostMultiplayerSession() {
+        multiplayerCoordinator.startHostSessionForConnectedPeers()
+    }
+
+    fun retryMultiplayerSync() {
+        multiplayerCoordinator.retrySync()
+    }
+
+    fun waitMultiplayerSync() {
+        multiplayerCoordinator.dismissAlertAndKeepWaiting()
+    }
+
+    fun leaveMultiplayerSession() {
+        multiplayerCoordinator.leaveSession()
+    }
+
+    private fun enterSynchronizedMultiplayerPond(session: ActiveMultiplayerSession) {
+        pendingRemoteInputs.clear()
+        multiplayerSimTick = 0L
+        simulation.loadMultiplayerPond(session.sessionSeed, session.theme)
+        audioEngine.alignMusicToStep(0, session.theme, session.gameWorld)
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.GAME,
+                mode = GameMode.MULTIPLAYER,
+                activeTheme = session.theme,
+                activeLevelTitle = "Shared Sanctuary",
+                rippleCount = 0,
+                recommendedRipples = 0,
+                bloomedFlowerCount = 0,
+                totalFlowerCount = simulation.flowers.size,
+                canUndo = false,
+                isPaused = false,
                 completion = null,
                 showHintBanner = false,
                 onboardingStep = 0
@@ -734,7 +1194,7 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun startEndlessGarden(stage: Int = (_uiState.value.progress.highestEndlessStage + 1).coerceAtLeast(1)) {
         val state = _uiState.value
-        if (!state.entitlements.hasFullGarden) {
+        if (!state.entitlements.hasEndlessGarden) {
             openStore(state.screen)
             return
         }
@@ -864,6 +1324,43 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
             return
         }
 
+        if (state.mode == GameMode.MULTIPLAYER) {
+            val sess = state.multiplayer.activeSession ?: return
+            if (sess.isSyncPaused) return
+            val barIdx = sess.localBarIndex
+            val barColorArgb = MultiplayerBarPalette.colorForBar(barIdx).value.toLong()
+            val barSlots = state.multiplayer.barSlots
+            val slot = barSlots.getOrNull(barIdx.mod(barSlots.size.coerceAtLeast(1)))
+            simulation.spawnMultiplayerRipple(
+                x = pondX,
+                y = pondY,
+                power = power,
+                ownerBarIndex = barIdx,
+                ownerColorArgb = barColorArgb,
+                ownerPeerId = multiplayerCoordinator.localPeerId
+            )
+            if (slot != null) {
+                audioEngine.playMultiplayerBarTap(
+                    instrumentKind = slot.instrumentKind,
+                    stereoPan = slot.stereoPan,
+                    octaveLift = slot.octaveLift,
+                    normalizedX = pondX,
+                    normalizedY = pondY,
+                    power = power,
+                    activePlayerCount = sess.activePlayerCount
+                )
+            }
+            multiplayerCoordinator.broadcastLocalInput(
+                action = "RIPPLE",
+                x = pondX,
+                y = pondY,
+                power = power,
+                simTick = multiplayerSimTick
+            )
+            _uiState.update { it.copy(rippleCount = simulation.rippleCount) }
+            return
+        }
+
         simulation.spawnRipple(pondX, pondY, countTowardScore = true, power = power)
 
         var nextOnboarding = state.onboardingStep
@@ -887,6 +1384,37 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun onPondSkimmed(pondX: Float, pondY: Float) {
         val state = _uiState.value
+        if (state.screen == AppScreen.GAME && state.mode == GameMode.MULTIPLAYER && !state.isPaused) {
+            val sess = state.multiplayer.activeSession ?: return
+            if (sess.isSyncPaused) return
+            val barIdx = sess.localBarIndex
+            val barColorArgb = MultiplayerBarPalette.colorForBar(barIdx).value.toLong()
+            val slot = state.multiplayer.barSlots.getOrNull(barIdx.mod(state.multiplayer.barSlots.size.coerceAtLeast(1)))
+            simulation.spawnMultiplayerSkim(
+                x = pondX,
+                y = pondY,
+                ownerBarIndex = barIdx,
+                ownerColorArgb = barColorArgb,
+                ownerPeerId = multiplayerCoordinator.localPeerId
+            )
+            if (slot != null) {
+                audioEngine.playMultiplayerBarSkim(
+                    instrumentKind = slot.instrumentKind,
+                    stereoPan = slot.stereoPan,
+                    octaveLift = slot.octaveLift,
+                    normalizedX = pondX,
+                    activePlayerCount = sess.activePlayerCount
+                )
+            }
+            multiplayerCoordinator.broadcastLocalInput(
+                action = "SKIM",
+                x = pondX,
+                y = pondY,
+                power = 0f,
+                simTick = multiplayerSimTick
+            )
+            return
+        }
         val canSkim = state.screen == AppScreen.HOME ||
             (state.screen == AppScreen.GAME &&
                 state.mode == GameMode.FREE_POND &&
@@ -1179,13 +1707,43 @@ class RippleGardenViewModel(application: Application) : AndroidViewModel(applica
 
     fun resetProgress() {
         audioEngine.playUiTap()
-        viewModelScope.launch { repository.resetProgressOnly() }
+        viewModelScope.launch {
+            repository.resetProgressOnly()
+            val refreshed = repository.progressFlow.first()
+            lastSyncedProgress = refreshed
+            if (isCloudReady) {
+                pushProgressToCloud(refreshed)
+            }
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
+        profileListenerJob?.cancel()
+        historyListenerJob?.cancel()
         harmonicBannerJob?.cancel()
+        multiplayerCoordinator.release()
         audioEngine.stop()
         billingManager.endConnection()
+    }
+
+    companion object {
+        fun factory(
+            application: Application,
+            userId: String,
+            displayName: String,
+            email: String,
+            photoUrl: String?
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                RippleGardenViewModel(
+                    application = application,
+                    userId = userId,
+                    userDisplayName = displayName,
+                    userEmail = email,
+                    userPhotoUrl = photoUrl
+                )
+            }
+        }
     }
 }

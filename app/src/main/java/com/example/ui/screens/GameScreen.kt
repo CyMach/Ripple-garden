@@ -111,7 +111,10 @@ fun GameScreen(
     onNextLevel: () -> Unit,
     onSelectFreePondTool: (FreePondTool) -> Unit,
     onToggleSoftRain: () -> Unit,
-    onCycleFreePondTheme: () -> Unit
+    onCycleFreePondTheme: () -> Unit,
+    onRetryMultiplayerSync: () -> Unit = {},
+    onWaitMultiplayerSync: () -> Unit = {},
+    onLeaveMultiplayer: () -> Unit = {}
 ) {
     var zenViewHidden by remember { mutableStateOf(false) }
     val world = uiState.settings.gameWorld
@@ -126,7 +129,8 @@ fun GameScreen(
         }
     }
 
-    val allowSkim = uiState.mode == GameMode.FREE_POND && uiState.freePondTool == FreePondTool.RIPPLE
+    val allowSkim = (uiState.mode == GameMode.FREE_POND && uiState.freePondTool == FreePondTool.RIPPLE) ||
+        uiState.mode == GameMode.MULTIPLAYER
     val allowCharge = uiState.mode != GameMode.FREE_POND || uiState.freePondTool == FreePondTool.RIPPLE
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -192,6 +196,7 @@ fun GameScreen(
                             GameMode.FREE_POND -> copy.freeModeTitle
                             GameMode.ENDLESS -> "Endless Stage ${uiState.endlessStage}"
                             GameMode.DAILY_POND -> copy.dailyModeTitle
+                            GameMode.MULTIPLAYER -> stringResource(R.string.mp_hub_title)
                         }
                         Text(
                             text = headerText,
@@ -268,7 +273,7 @@ fun GameScreen(
             }
 
             // Secondary quiet action pills for Puzzle & Endless (Undo, Reset, Hint)
-            if (uiState.mode != GameMode.FREE_POND) {
+            if (uiState.mode != GameMode.FREE_POND && uiState.mode != GameMode.MULTIPLAYER) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -423,6 +428,31 @@ fun GameScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
             )
+        }
+
+        // 3b. Multiplayer Ensemble Musical Bar HUD & Transmission Alert
+        if (uiState.mode == GameMode.MULTIPLAYER && !zenViewHidden) {
+            val mpSession = uiState.multiplayer.activeSession
+            mpSession?.let { sess ->
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .widthIn(max = 560.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    sess.connectionAlert?.let { alert ->
+                        MultiplayerConnectionAlertBanner(
+                            alert = alert,
+                            onRetry = onRetryMultiplayerSync,
+                            onWait = onWaitMultiplayerSync,
+                            onLeave = onLeaveMultiplayer
+                        )
+                    }
+                    MultiplayerEnsembleBarHud(session = sess)
+                }
+            }
         }
 
         // 4. Pause overlay

@@ -1,6 +1,7 @@
 Product ID,Published State,Purchase Type,Auto Translate,Locale; Title; Description,Auto Fill Prices,Price,Pricing Template ID
 pack_complete_sanctuary,published,managed_by_android,false,"en_US; Complete Sanctuary; Unlock all 60 ponds, Endless Garden, and all 3 seasonal themes, koi, and soundscapes forever.",true,4990000,
 ripple_garden_full_unlock,published,managed_by_android,false,"en_US; Full Garden Unlock; Unlock all 60 handcrafted ponds across 5 chapters plus infinite Endless Garden mode.",true,2990000,
+pack_endless_garden,published,managed_by_android,false,"en_US; Endless Garden; Unlock infinite validated procedural ponds mode forever. Also included in Full Garden Unlock and Complete Sanctuary.",true,1990000,
 pack_sakura_spring,published,managed_by_android,false,"en_US; Sakura Spring Pack; Cherry blossom pond atmosphere, Imperial Calico koi fish, and Gentle Spring Rain soundscape.",true,1490000,
 pack_autumn_maple,published,managed_by_android,false,"en_US; Autumn Maple Pack; Warm amber twilight pond atmosphere, Golden Monarch koi fish, and Bamboo Wind Chimes soundscape.",true,1490000,
 pack_winter_lanterns,published,managed_by_android,false,"en_US; Winter Lanterns Pack; Frosted slate pond atmosphere, Celestial Silver koi fish, and Frost Glass Harp soundscape.",true,1490000,

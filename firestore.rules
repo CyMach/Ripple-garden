@@ -1,0 +1,207 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTheme(val) {
+      return val in ['MORNING', 'TWILIGHT', 'MOONLIT', 'SAKURA_SPRING', 'AUTUMN_MAPLE', 'WINTER_LANTERNS'];
+    }
+
+    function isValidProductId(val) {
+      return val in [
+        'pack_complete_sanctuary',
+        'ripple_garden_full_unlock',
+        'pack_endless_garden',
+        'pack_sakura_spring',
+        'pack_autumn_maple',
+        'pack_winter_lanterns'
+      ];
+    }
+
+    function isValidProductIdList(listVal) {
+      return listVal is list &&
+        listVal.size() <= 6 &&
+        listVal.hasOnly([
+          'pack_complete_sanctuary',
+          'ripple_garden_full_unlock',
+          'pack_endless_garden',
+          'pack_sakura_spring',
+          'pack_autumn_maple',
+          'pack_winter_lanterns'
+        ]);
+    }
+
+    function isValidDateKey(val) {
+      return val is string && (val == '' || (val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    function isValidVolume(val) {
+      return val is number && val >= 0 && val <= 1;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.completedLevels is map && data.completedLevels.size() <= 60 &&
+        data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 60 &&
+        data.highestEndlessStage is int && data.highestEndlessStage >= 0 && data.highestEndlessStage <= 100000 &&
+        data.onboardingCompleted is bool &&
+        isValidTheme(data.freePondTheme) &&
+        isValidDateKey(data.lastCompletedDailyKey) &&
+        data.totalDailyBlooms is int && data.totalDailyBlooms >= 0 && data.totalDailyBlooms <= 100000 &&
+        data.dailyStreak is int && data.dailyStreak >= 0 && data.dailyStreak <= 100000 &&
+        data.harmonicBloomsCount is int && data.harmonicBloomsCount >= 0 && data.harmonicBloomsCount <= 1000000 &&
+        data.gameWorld in ['CLASSIC_GARDEN', 'ROCKET_TOYBOX', 'RETRO_CAVERN', 'NIGHT_OWL', 'SPACE_PINBALL'] &&
+        data.audioMode in ['MUSIC_AND_EFFECTS', 'AMBIENT_ONLY', 'SILENT'] &&
+        isValidVolume(data.musicVolume) &&
+        isValidVolume(data.sfxVolume) &&
+        isValidVolume(data.ambientVolume) &&
+        data.hapticsEnabled is bool &&
+        data.reducedMotion is bool &&
+        data.highContrast is bool &&
+        data.batterySaver30Fps is bool &&
+        isValidTheme(data.preferredTheme) &&
+        data.flowerStyle in ['LOTUS', 'STARLIGHT_LILY', 'WATER_CAMELLIA', 'IMPERIAL_PEONY'] &&
+        data.particleStyle in ['FIREFLIES', 'BLOSSOM_PETALS', 'STARLIGHT_MOTES', 'LANTERN_SPARKS'] &&
+        data.koiStyle in ['CLASSIC_POND', 'IMPERIAL_CALICO', 'GOLDEN_MONARCH', 'CELESTIAL_SILVER'] &&
+        data.soundscapeStyle in ['TRANQUIL_POND', 'SPRING_RAIN', 'BAMBOO_CHIMES', 'FROST_HARP'] &&
+        data.acousticEnsemble in ['FELT_PIANO', 'WATER_HARP', 'SINGING_BOWLS'] &&
+        isValidProductIdList(data.ownedProductIds) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time &&
+        data.settingsUpdatedAt is timestamp && data.settingsUpdatedAt <= request.time;
+    }
+
+    function isValidPurchaseRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidProductId(data.productId) &&
+        data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 80 &&
+        (!('orderId' in data) || (data.orderId is string && data.orderId.size() <= 120)) &&
+        (!('priceDisplay' in data) || (data.priceDisplay is string && data.priceDisplay.size() <= 40)) &&
+        data.status in ['PURCHASED', 'RESTORED', 'PENDING', 'REVOKED'] &&
+        data.purchasedAt is timestamp && data.purchasedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      // Strictly isolate PII and progress to the authenticated owner. Listing /users is forbidden.
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'email',
+          'completedLevels', 'currentLevel', 'highestEndlessStage',
+          'onboardingCompleted', 'freePondTheme', 'lastCompletedDailyKey',
+          'totalDailyBlooms', 'dailyStreak', 'harmonicBloomsCount',
+          'gameWorld', 'audioMode', 'musicVolume', 'sfxVolume', 'ambientVolume',
+          'hapticsEnabled', 'reducedMotion', 'highContrast', 'batterySaver30Fps',
+          'preferredTheme', 'flowerStyle', 'particleStyle', 'koiStyle',
+          'soundscapeStyle', 'acousticEnsemble', 'ownedProductIds',
+          'createdAt', 'updatedAt', 'settingsUpdatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'email', 'photoUrl',
+          'completedLevels', 'currentLevel', 'highestEndlessStage',
+          'onboardingCompleted', 'freePondTheme', 'lastCompletedDailyKey',
+          'totalDailyBlooms', 'dailyStreak', 'harmonicBloomsCount',
+          'gameWorld', 'audioMode', 'musicVolume', 'sfxVolume', 'ambientVolume',
+          'hapticsEnabled', 'reducedMotion', 'highContrast', 'batterySaver30Fps',
+          'preferredTheme', 'flowerStyle', 'particleStyle', 'koiStyle',
+          'soundscapeStyle', 'acousticEnsemble', 'ownedProductIds',
+          'createdAt', 'updatedAt', 'settingsUpdatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt && (
+          // Action: Full merge / identity refresh on sign-in or manual sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'photoUrl',
+            'completedLevels', 'currentLevel', 'highestEndlessStage',
+            'onboardingCompleted', 'freePondTheme', 'lastCompletedDailyKey',
+            'totalDailyBlooms', 'dailyStreak', 'harmonicBloomsCount',
+            'gameWorld', 'audioMode', 'musicVolume', 'sfxVolume', 'ambientVolume',
+            'hapticsEnabled', 'reducedMotion', 'highContrast', 'batterySaver30Fps',
+            'preferredTheme', 'flowerStyle', 'particleStyle', 'koiStyle',
+            'soundscapeStyle', 'acousticEnsemble', 'ownedProductIds',
+            'updatedAt', 'settingsUpdatedAt'
+          ]) ||
+          // Action: Progress update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'completedLevels', 'currentLevel', 'highestEndlessStage',
+            'onboardingCompleted', 'freePondTheme', 'lastCompletedDailyKey',
+            'totalDailyBlooms', 'dailyStreak', 'harmonicBloomsCount', 'updatedAt'
+          ]) ||
+          // Action: Settings update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'gameWorld', 'audioMode', 'musicVolume', 'sfxVolume', 'ambientVolume',
+            'hapticsEnabled', 'reducedMotion', 'highContrast', 'batterySaver30Fps',
+            'preferredTheme', 'flowerStyle', 'particleStyle', 'koiStyle',
+            'soundscapeStyle', 'acousticEnsemble', 'settingsUpdatedAt', 'updatedAt'
+          ]) ||
+          // Action: Entitlements mirror update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'ownedProductIds', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /purchases/{purchaseId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(purchaseId);
+        // Subcollection ownership is enforced by path wildcard; never read existing() on list.
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(purchaseId) &&
+          incoming().keys().hasAll(['userId', 'productId', 'productTitle', 'status', 'purchasedAt']) &&
+          incoming().keys().hasOnly(['userId', 'productId', 'productTitle', 'orderId', 'priceDisplay', 'status', 'purchasedAt']) &&
+          isValidPurchaseRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(purchaseId) &&
+          isValidPurchaseRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().productId == existing().productId &&
+          incoming().productTitle == existing().productTitle &&
+          incoming().purchasedAt == existing().purchasedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priceDisplay', 'orderId']);
+
+        // Purchase history entries are immutable audit records.
+        allow delete: if false;
+      }
+    }
+  }
+}

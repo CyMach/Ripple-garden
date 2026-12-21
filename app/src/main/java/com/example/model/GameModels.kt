@@ -9,7 +9,8 @@ enum class GameMode {
     PUZZLE,
     FREE_POND,
     ENDLESS,
-    DAILY_POND
+    DAILY_POND,
+    MULTIPLAYER
 }
 
 enum class GameWorld(
@@ -311,9 +312,20 @@ data class GameProgress(
 sealed interface SimulationEvent {
     data class RippleCreated(val x: Float, val y: Float, val power: Float = 0f) : SimulationEvent
     data class SeedNudged(val intensity: Float) : SimulationEvent
-    data class FlowerBloomed(val flowerIndex: Int, val color: SeedColor, val harmonicChain: Int = 1) : SimulationEvent
+    data class FlowerBloomed(
+        val flowerIndex: Int,
+        val color: SeedColor,
+        val harmonicChain: Int = 1,
+        val ownerPeerId: String = "",
+        val assistPeerId: String = ""
+    ) : SimulationEvent
     data class GlowPlantPulsed(val x: Float, val y: Float) : SimulationEvent
-    data class BellChimed(val x: Float, val y: Float, val pitchIndex: Int) : SimulationEvent
+    data class BellChimed(
+        val x: Float,
+        val y: Float,
+        val pitchIndex: Int,
+        val ringerPeerId: String = ""
+    ) : SimulationEvent
     data class SoftRaindrop(val x: Float, val y: Float) : SimulationEvent
     data class KoiInteracted(val x: Float, val y: Float, val variant: Int, val isPlayful: Boolean) : SimulationEvent
     data class DragonflyFluttered(val x: Float, val y: Float) : SimulationEvent

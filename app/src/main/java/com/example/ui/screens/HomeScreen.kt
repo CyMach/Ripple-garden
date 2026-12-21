@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
@@ -78,6 +79,7 @@ fun HomeScreen(
     onOpenDailyPond: () -> Unit,
     onOpenPuzzleGarden: () -> Unit,
     onOpenFreePond: () -> Unit,
+    onOpenMultiplayer: () -> Unit = {},
     onOpenEndlessGarden: () -> Unit,
     onOpenStore: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -418,11 +420,25 @@ fun HomeScreen(
                     onClick = onOpenFreePond
                 )
 
-                val endlessUnlocked = uiState.entitlements.hasFullGarden
+                HomeModeCard(
+                    title = stringResource(R.string.btn_multiplayer),
+                    subtitle = stringResource(
+                        R.string.mp_home_subtitle_format,
+                        uiState.multiplayer.maxPlayersForWorld
+                    ),
+                    icon = Icons.Rounded.Groups,
+                    accent = style.primaryAccent,
+                    testTag = "home_multiplayer_button",
+                    onClick = onOpenMultiplayer
+                )
+
+                val endlessUnlocked = uiState.entitlements.hasEndlessGarden
+                val endlessPrice = uiState.billing.localizedPriceFor(com.example.model.StoreProduct.ENDLESS_GARDEN)
                 HomeModeCard(
                     title = copy.endlessModeTitle,
                     subtitle = when {
-                        !endlessUnlocked -> "Included in Full Unlock Pack"
+                        !endlessUnlocked && endlessPrice != null -> "$endlessPrice • Included in bundles"
+                        !endlessUnlocked -> "Unlock to play • Included in bundles"
                         uiState.progress.highestEndlessStage > 0 -> "Highest stage: ${uiState.progress.highestEndlessStage}"
                         else -> copy.endlessModeSubtitle
                     },

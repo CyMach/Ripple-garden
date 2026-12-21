@@ -21,28 +21,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.auth.signOutGoogleAccount
+import com.example.model.GameWorld
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BootAudioNoticeOverlay
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.GardenJournalOverlay
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LevelSelectScreen
+import com.example.ui.screens.MultiplayerHubScreen
+import com.example.ui.screens.PlayerProfileScreen
 import com.example.ui.screens.SanctuaryStoreScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SoundSanctuaryOverlay
-import com.example.model.GameWorld
 import com.example.ui.screens.WorldsHubScreen
 import com.example.ui.theme.RippleGardenTheme
 import com.example.viewmodel.AppScreen
 import com.example.viewmodel.RippleGardenViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,23 +65,70 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
-            RippleGardenApp()
+            RippleGardenRoot()
         }
     }
 }
 
-private fun Context.findActivity(): Activity? {
-    var ctx: Context? = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+fun RippleGardenRoot() {
+    val context = LocalContext.current
+    val application = context.applicationContext as android.app.Application
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val rootScope = rememberCoroutineScope()
+
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
-    return null
+
+    val user = currentUser
+    if (user == null) {
+        RippleGardenTheme(gameWorld = GameWorld.CLASSIC_GARDEN) {
+            AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        }
+    } else {
+        val uid = user.uid
+        key(uid) {
+            val viewModel: RippleGardenViewModel = viewModel(
+                key = uid,
+                factory = RippleGardenViewModel.factory(
+                    application = application,
+                    userId = uid,
+                    displayName = user.displayName.orEmpty(),
+                    email = user.email.orEmpty(),
+                    photoUrl = user.photoUrl?.toString()
+                )
+            )
+            RippleGardenApp(
+                viewModel = viewModel,
+                onSignOut = {
+                    viewModel.detachCloudListenersForSignOut()
+                    signOutGoogleAccount(
+                        credentialManager = credentialManager,
+                        scope = rootScope,
+                        onSignOutComplete = { currentUser = null }
+                    )
+                }
+            )
+        }
+    }
 }
 
 @Composable
 fun RippleGardenApp(
-    viewModel: RippleGardenViewModel = viewModel()
+    viewModel: RippleGardenViewModel,
+    onSignOut: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -136,6 +195,7 @@ fun RippleGardenApp(
                         onOpenDailyPond = viewModel::startDailyPond,
                         onOpenPuzzleGarden = viewModel::openLevelSelect,
                         onOpenFreePond = viewModel::startFreePond,
+                        onOpenMultiplayer = viewModel::openMultiplayerHub,
                         onOpenEndlessGarden = { viewModel.startEndlessGarden() },
                         onOpenStore = { viewModel.openStore(AppScreen.HOME) },
                         onOpenSettings = { viewModel.openSettings(AppScreen.HOME) },
@@ -190,7 +250,36 @@ fun RippleGardenApp(
                             } else {
                                 viewModel.cycleFreePondTheme()
                             }
-                        }
+                        },
+                        onRetryMultiplayerSync = viewModel::retryMultiplayerSync,
+                        onWaitMultiplayerSync = viewModel::waitMultiplayerSync,
+                        onLeaveMultiplayer = viewModel::leaveMultiplayerSession
+                    )
+
+                    AppScreen.MULTIPLAYER_HUB -> MultiplayerHubScreen(
+                        mpState = uiState.multiplayer,
+                        onBack = viewModel::navigateHome,
+                        onPermissionsUpdated = viewModel::refreshMultiplayerPermissions,
+                        onStartScan = viewModel::startMultiplayerScan,
+                        onStopScan = viewModel::stopMultiplayerScan,
+                        onAddManualPlayer = viewModel::addManualMultiplayerPlayer,
+                        onAddNearbyPlayer = viewModel::addNearbyMultiplayerPlayer,
+                        onOpenProfile = viewModel::openMultiplayerProfile,
+                        onDeletePlayer = viewModel::deleteMultiplayerPlayer,
+                        onAcceptInvite = viewModel::acceptMultiplayerInvite,
+                        onDeclineInvite = viewModel::declineMultiplayerInvite,
+                        onUnblockPlayer = viewModel::unblockMultiplayerPlayer,
+                        onStartSharedSession = viewModel::startHostMultiplayerSession
+                    )
+
+                    AppScreen.PLAYER_PROFILE -> PlayerProfileScreen(
+                        profile = uiState.multiplayer.selectedProfile,
+                        barSlots = uiState.multiplayer.barSlots,
+                        achievements = uiState.multiplayer.selectedProfileAchievements,
+                        statusBanner = uiState.multiplayer.statusBanner,
+                        onBack = viewModel::closeMultiplayerProfile,
+                        onRequestPlayTogether = viewModel::inviteMultiplayerPlayer,
+                        onBlockAccount = viewModel::blockMultiplayerPlayer
                     )
 
                     AppScreen.SETTINGS -> SettingsScreen(
@@ -216,6 +305,8 @@ fun RippleGardenApp(
                         onSoundscapeStyleChange = viewModel::setSoundscapeStyle,
                         onOpenStore = { viewModel.openStore(AppScreen.SETTINGS) },
                         onResetProgress = viewModel::resetProgress,
+                        onSyncNow = viewModel::syncNow,
+                        onSignOut = onSignOut,
                         onToggleDebugPreviewProduct = viewModel::toggleDebugPreviewProduct,
                         onClearDebugPreviewProducts = viewModel::clearDebugPreviewProducts
                     )

@@ -9,8 +9,8 @@ Use these exact answers under **Monitor and improve → Policy and programmes �
 - *(Published from the public `CyMach/ripple-garden-site` GitHub Pages repository.)*
 
 ## 2. App Access
-- **Selection:** `All functionality in my app is available without any access restrictions`
-- *(No login or special credentials are required to test the app.)*
+- **Selection:** `All or some functionality in my app is restricted`
+- **Instructions for reviewers:** Provide a test Google account sign-in instruction noting that Ripple Garden uses standard Google Sign-In (Firebase Authentication) at launch solely to sync puzzle progress, streaks, preferences, and verified Google Play purchase history across devices.
 
 ## 3. Ads
 - **Does your app contain ads?** → `No, my app does not contain ads`
@@ -32,8 +32,10 @@ Use these exact answers under **Monitor and improve → Policy and programmes �
 - Select `No` / `My app does not contain any of these features` for each.
 
 ## 7. Data Safety Form
-- **Does your app collect or share any of the required user data types?** → `No`
-  - *Why:* Ripple Garden stores puzzle progress, streaks, and settings locally on-device via Jetpack DataStore and includes no analytics, crash, or ad SDKs. Payment transactions for optional one-time unlocks are handled exclusively by Google Play Billing (Google's own platform service, which Google excludes from third-party developer data collection declarations when you don't transmit purchase data to your own server).
+- **Does your app collect or share any of the required user data types?** → `Yes` *(collected for app functionality & account sync only — NOT shared with third parties or advertisers)*
+  - **Personal info:** Name, Email address, User IDs (Firebase Auth UID) — *Purpose: App functionality, Account management* (encrypted in transit via HTTPS/TLS; used solely for Google Sign-In identity and cross-device sync).
+  - **App activity / Purchase history:** In-app purchase history (verified product ID, order reference, price snapshot, timestamp) and in-game progress/settings — *Purpose: App functionality* (stored in per-user Cloud Firestore rules).
+  - **Data deletion:** Explain that players can sign out or request account data deletion via `business.ripplegarden@gmail.com`.
 - **Double-check:** Make sure you click **Save** and **Submit** on the Data Safety summary screen.
 
 ## 8. Advertising ID
